@@ -17,6 +17,7 @@
 #include <android/log.h>
 #include <GLES3/gl3.h>
 #include <cstring>
+#include <string>
 
 #define TAG "MineportGL33"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
@@ -326,7 +327,48 @@ GLAPI GLuint glCreateShader(GLenum type) {
 GLAPI void glShaderSource(GLuint shader, GLsizei count, const GLchar* const* string, const GLint* length) {
     using Fn = void (*)(GLuint, GLsizei, const GLchar* const*, const GLint*);
     static Fn f = get<Fn>("glShaderSource");
-    if (f) f(shader, count, string, length);
+    if (f == nullptr) return;
+
+    // MC 1.20.1 的 161 个内置 shader 全是 "#version 150"（实测 161/161），
+    // GLES 3.2 只认 320 es，直接交给 GLES 会编译失败。这里做两件事：
+    //   1) #version 150 -> #version 320 es
+    //   2) 紧跟版本号注入 precision（ES 的 fragment 默认 mediump，MC 的 shader 一个 highp 都没写）
+    // 不含 "#version 150" 的源（比如 Iris 的光影包是 120/130/400）原样转发，不做任何改写。
+    std::string src;
+    src.reserve(4096);
+    for (GLsizei i = 0; i < count; i++) {
+        if (string[i] == nullptr) continue;
+        if (length != nullptr && length[i] >= 0) src.append(string[i], static_cast<size_t>(length[i]));
+        else src.append(string[i]);
+    }
+    if (src.find("#version 150") == std::string::npos) {
+        f(shader, count, string, length);
+        return;
+    }
+
+    std::string out;
+    out.reserve(src.size() + 96);
+    bool injected = false;
+    size_t pos = 0;
+    while (pos <= src.size()) {
+        size_t nl = src.find('\n', pos);
+        size_t end = (nl == std::string::npos) ? src.size() : nl;
+        std::string line = src.substr(pos, end - pos);
+        if (!injected && line.find("#version 150") != std::string::npos) {
+            out += "#version 320 es\n";
+            out += "precision highp float;\n";
+            out += "precision highp int;\n";
+            injected = true;
+        } else {
+            out += line;
+            out += '\n';
+        }
+        if (nl == std::string::npos) break;
+        pos = nl + 1;
+    }
+    LOGI("shader 已改写：version 150 -> 320 es（%zu 字节）", out.size());
+    const GLchar* p = out.c_str();
+    f(shader, 1, &p, nullptr);
 }
 
 GLAPI void glCompileShader(GLuint shader) {
