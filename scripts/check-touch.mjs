@@ -234,6 +234,14 @@ add('吸附候选含屏幕中线', /candX.add\(screenW \/ 2f\)/.test(codeOnly(re
   '中线是最常用的对齐基准');
 add('吸附时画参考线', /snapGuideX\?\.let \{ gx ->[\s\S]{0,80}?drawLine\(/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/ActionOverlay.kt'))),
   '吸到哪条线要让用户看见，否则手感像"粘住"');
+add('摇杆双击中心切潜行', /private fun maybeToggleSneak\(\)/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/MovePad.kt'))),
+  'FCL 的 sneak 双击：死区内抬手两次切换潜行');
+add('潜行用左 Shift 键码', /KEY_LEFT_SHIFT = 340/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/MovePad.kt'))),
+  'GLFW 的 LEFT_SHIFT 是 340');
+add('双击窗口 350ms', /CENTER_TAP_MS = 350L/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/MovePad.kt'))),
+  '比系统双击阈值宽松一点，中心圆很小');
+add('潜行不参与 WASD 差量', !/sneakHeld[\s\S]{0,400}?held = next/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/MovePad.kt'))),
+  '否则摇杆一动就把 Shift 松开，潜行形同虚设');
 add('抬手清参考线', /pad\?\.clearSnapGuides\(\)/.test(codeOnly(host)),
   '线只在拖动期间存在');
 add('失败给出可操作建议', /一个进程只能建一次 JVM/.test(codeOnly(activity)),

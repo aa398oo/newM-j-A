@@ -69,11 +69,50 @@ class MovePad(
     /** 手指抬起或手势取消：摇杆消失，所有方向键松开。 */
     fun up() {
         if (!active) return
+        // 先按当前摇杆头判断是不是「中心双击」，再清状态。
+        maybeToggleSneak()
         active = false
         _visible.value = false
         _headX.value = 0f
         _headY.value = 0f
         applyKeys(emptySet())
+    }
+
+    /**
+     * 双击摇杆中心切换潜行（FCL 的 sneak 双击）。
+     *
+     * 判定条件是「抬手时摇杆头仍在死区内」+「距上一次中心点按 < [CENTER_TAP_MS]」。
+     * 移动中抬手不算，避免边走边停时误触。潜行状态独立于 WASD 保持，
+     * **不参与 [applyKeys] 的差量**——否则摇杆一动就会被松开。
+     */
+    private fun maybeToggleSneak() {
+        val len = sqrt(_headX.value * _headX.value + _headY.value * _headY.value)
+        if (len >= baseRadiusPx * DEAD_ZONE_RATIO) {
+            lastCenterTapAt = 0L
+            return
+        }
+        val t = clock()
+        if (t - lastCenterTapAt in 1..CENTER_TAP_MS) {
+            sneakHeld = !sneakHeld
+            onKey(KEY_LEFT_SHIFT, sneakHeld)
+            lastCenterTapAt = 0L
+        } else {
+            lastCenterTapAt = t
+        }
+    }
+
+    /** 潜行是否被双击切换为按住（绘制层可以用来画个小标记）。 */
+    var sneakHeld: Boolean = false
+        private set
+
+    private var lastCenterTapAt = 0L
+
+    /** 时钟可替换，方便单测；默认 `SystemClock.uptimeMillis()`。 */
+    private var clock: () -> Long = { android.os.SystemClock.uptimeMillis() }
+
+    /** 测试用：替换时钟。 */
+    fun setClockForTest(now: () -> Long) {
+        clock = now
     }
 
     /** 当前按住的键（测试与调试用）。 */
@@ -121,6 +160,12 @@ class MovePad(
         const val KEY_A = 65
         const val KEY_S = 83
         const val KEY_D = 68
+
+        /** 左 Shift（GLFW 键码），双击摇杆中心切潜行时用。 */
+        const val KEY_LEFT_SHIFT = 340
+
+        /** 双击判定的最大间隔（毫秒）。比系统双击阈值略宽松，摇杆中心是个小圆。 */
+        const val CENTER_TAP_MS = 350L
 
         /** 死区：偏移小于基座半径的这个比例时视为不动。 */
         const val DEAD_ZONE_RATIO = 0.15f
