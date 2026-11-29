@@ -266,6 +266,23 @@ object JvmLauncher {
             generateSequence(jar) { it.parentFile }.firstOrNull { it.name == "libraries" }
         }
         JarModuleFixer.injectLwjglIntoEarlyDisplay(librariesDir, classPath)
+        // Forge 的 StartupNotification / 早期加载器会通过 ModuleClassLoader 问
+        // org.lwjgl.glfw.GLFWErrorCallbackI，而 org.lwjgl 模块没有被任何 roots
+        // requires，根本进不了 layer。把 glfw 与 system 两个包直接注入 fmlloader
+        // （layer 里一定存在的模块），让它的 packageLookup 就地命中，不再穿透到
+        // 平台 classloader。重复执行无害：injectClasses 内部按 entry 是否已存在跳过。
+        if (librariesDir != null) {
+            val fmlLoader = librariesDir.walkTopDown().firstOrNull {
+                it.isFile && it.name.startsWith("fmlloader") && it.extension == "jar"
+            }
+            if (fmlLoader != null) {
+                val n1 = JarModuleFixer.injectClasses(fmlLoader, classPath, "org/lwjgl/glfw/")
+                val n2 = JarModuleFixer.injectClasses(fmlLoader, classPath, "org/lwjgl/system/")
+                if (n1 + n2 > 0) {
+                    Log.i("MineportJVM", "fmlloader 注入 lwjgl 类：glfw=$n1 system=$n2")
+                }
+            }
+        }
         Log.i("MineportJVM", "classpath=" + classPath.size +
                 " glfw=" + classPath.count { it.name.startsWith("lwjgl-glfw") } +
                 " merged=" + classPath.count { it.name.contains("merged-modules") } +

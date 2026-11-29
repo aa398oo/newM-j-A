@@ -15,6 +15,8 @@ app/src/main/jniLibs/arm64-v8a/*.so
 app/libs/*.jar
 !app/src/main/assets/runtime/.gitkeep
 !app/src/main/jniLibs/arm64-v8a/.gitkeep
+# patch 过的 pojava 执行桥（forkAndExec 直接返回 0，见台账 D142）
+!app/src/main/jniLibs/arm64-v8a/libpojavexec.so
 
 # 本机工具链与缓存
 .toolchain/
