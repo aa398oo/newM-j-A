@@ -36,6 +36,7 @@ import dev.mineport.launcher.performance.PerfTier
 import dev.mineport.launcher.render.ShaderOutcome
 import dev.mineport.launcher.render.ShaderPolicy
 import dev.mineport.launcher.ui.game.ActionPadOverlay
+import dev.mineport.launcher.ui.game.BindPickerDialog
 import dev.mineport.launcher.ui.theme.MineportTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -250,6 +251,10 @@ class GameActivity : ComponentActivity() {
         actionPad.onExpandedChange = { prefs.actionPadExpanded = it }
         host.actionPad = actionPad
 
+        // 编辑态点某个扇区 -> 弹改键面板（31 个候选，比循环切换直观）。
+        var pickSlot by mutableStateOf(-1)
+        host.onSlotEdit = { index -> pickSlot = index }
+
         // 左下角动作轮盘：纯展示层，触摸命中由 host 按 pointer 手动判定（见 GameHostLayout），
         // 这样「一根手指转视角、另一根手指按轮盘」能同时成立。
         // 展开画 8 槽轮盘、收起画 48dp 小球——两者共用一个外框（默认 220dp，可在个性化页调
@@ -272,6 +277,17 @@ class GameActivity : ComponentActivity() {
                             pad = actionPad,
                             centerX = wheelSize / 2f,
                             centerY = wheelSize / 2f,
+                        )
+                    }
+                    if (pickSlot in actionPad.slots.indices) {
+                        BindPickerDialog(
+                            slotIndex = pickSlot,
+                            current = actionPad.slots[pickSlot],
+                            onPick = { picked ->
+                                actionPad.bind(pickSlot, picked)
+                                pickSlot = -1
+                            },
+                            onDismiss = { pickSlot = -1 }
                         )
                     }
                 }

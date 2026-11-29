@@ -41,6 +41,9 @@ class GameHostLayout @JvmOverloads constructor(
     /** 轮盘动作回调：true=按下（持续），false=松开。 */
     var onWheelAction: ((ActionSlot, Boolean) -> Unit)? = null
 
+    /** 编辑态点了某个扇区：上层弹改键面板。 */
+    var onSlotEdit: ((Int) -> Unit)? = null
+
     private val injector = TouchInjector(this)
 
     /** pointerId -> OWNER_* */
@@ -231,7 +234,10 @@ class GameHostLayout @JvmOverloads constructor(
             } else {
                 val idx = pad.hit(geo.cx, geo.cy, x, y, geo.r, innerPx = centerPx, lastIndex = -1)
                 if (idx >= 0) {
-                    pad.cycleSlot(idx)
+                    // 交给上层弹「选按键」面板：31 个候选让用户逐个点比循环切换直观得多。
+                    // 没有订阅者时退回循环切换，保证快捷键仍然可用。
+                    val handler = onSlotEdit
+                    if (handler != null) handler(idx) else pad.cycleSlot(idx)
                     trace("edit: slot " + idx + " -> " + pad.slots[idx].label)
                 }
             }
@@ -433,7 +439,16 @@ class GameHostLayout @JvmOverloads constructor(
     }
 
     /** 触摸轨迹落盘：真机验证时 adb 直接 cat files/touch.log 就能确认事件是否到达。 */
+    /**
+     * 触摸日志。
+     *
+     * **默认关闭**：这里每收到一个 MOVE 就 open/write/close 一次文件，
+     * 触摸频率 120–240Hz，等于在 UI 线程上每帧做几次磁盘 I/O。
+     * 真机上表现为「移动视角时一顿一顿」——事件堆积后一次性处理，指针位置跳变。
+     * 排查时把 [TRACE_ENABLED] 改 true。
+     */
     fun trace(line: String) {
+        if (!TRACE_ENABLED) return
         runCatching {
             java.io.File(context.filesDir, "touch.log").appendText(line + "\n")
         }
@@ -443,6 +458,8 @@ class GameHostLayout @JvmOverloads constructor(
     private class WheelGeo(val cx: Float, val cy: Float, val r: Float)
 
     private companion object {
+        /** 触摸日志开关：默认关，见 trace() 的注释。 */
+        const val TRACE_ENABLED = false
         const val OWNER_GAME = 0
         const val OWNER_WHEEL = 1
 

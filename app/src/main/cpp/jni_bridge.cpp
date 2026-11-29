@@ -1482,7 +1482,14 @@ extern "C" void bridgeOnSurfaceSize(int width, int height) {
 extern "C" JNIEXPORT void JNICALL
 Java_dev_mineport_launcher_game_NativeRenderer_nativeSendPointer(
         JNIEnv* env, jclass, jfloat x, jfloat y, jint action) {
-    LOGI("pointer: x=%.1f y=%.1f action=%d", x, y, action);
+    // 这里每秒要被调 120–240 次：原样 LOGI 会把 logcat 打爆，主线程跟着掉帧。
+    // 限流到约每秒一条，保留可诊断性。
+    {
+        static std::atomic<int> ptrLogCount{0};
+        if ((ptrLogCount.fetch_add(1) % 120) == 0) {
+            LOGI("pointer: x=%.1f y=%.1f action=%d", x, y, action);
+        }
+    }
     // ART 的 CallbackBridge 是 dex 里的副本，但 libpojavexec 的 JNI_OnLoad 是
     // 在 HotSpot 里 System.loadLibrary("pojavexec") 时跑的，native 只注册到了
     // HotSpot 的 CallbackBridge（jar）。所以必须 attach 到 HotSpot，用它的
@@ -1543,7 +1550,9 @@ Java_dev_mineport_launcher_game_NativeRenderer_nativeSendPointer(
                 cacheTried = true;
                 cachedSym = dlsym(RTLD_DEFAULT, "pojav_environ");
             }
-            if (cachedSym != nullptr) {
+            // 同样每帧都会走到：限流到约每 2 秒一条。
+            static std::atomic<int> pendLogCount{0};
+            if (cachedSym != nullptr && (pendLogCount.fetch_add(1) % 240) == 0) {
                 void* environ = *static_cast<void**>(cachedSym);
                 if (environ != nullptr) {
                     const uint8_t* base = reinterpret_cast<const uint8_t*>(environ);

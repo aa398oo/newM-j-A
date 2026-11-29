@@ -291,24 +291,43 @@ class ActionPad(
          * 里面每个 slot 的 index 都是占位 0，[ActionPad.bind] 会改成真实下标。
          */
         val REBIND_POOL: List<ActionSlot> = listOf(
-            ActionSlot(0, ActionType.MOUSE_LEFT, 0, "攻"),
-            ActionSlot(0, ActionType.MOUSE_RIGHT, 1, "用"),
+            // 鼠标
+            ActionSlot(0, ActionType.MOUSE_LEFT, 0, "左键"),
+            ActionSlot(0, ActionType.MOUSE_RIGHT, 1, "右键"),
+            // 移动
             ActionSlot(0, ActionType.KEY, 32, "跳"),
-            ActionSlot(0, ActionType.KEY, 340, "潜"),
-            ActionSlot(0, ActionType.KEY, 81, "丢"),
-            ActionSlot(0, ActionType.KEY, 69, "包"),
-            ActionSlot(0, ActionType.KEY, 116, "副"),
-            ActionSlot(0, ActionType.KEY, 294, "视"),
-            ActionSlot(0, ActionType.KEY, 256, "菜单"),
+            ActionSlot(0, ActionType.KEY, 340, "潜行"),
+            ActionSlot(0, ActionType.KEY, 341, "疾跑"),
+            ActionSlot(0, ActionType.KEY, 87, "前进"),
+            ActionSlot(0, ActionType.KEY, 83, "后退"),
+            ActionSlot(0, ActionType.KEY, 65, "左移"),
+            ActionSlot(0, ActionType.KEY, 68, "右移"),
+            // 交互
+            ActionSlot(0, ActionType.KEY, 69, "背包"),
+            ActionSlot(0, ActionType.KEY, 81, "丢弃"),
+            ActionSlot(0, ActionType.KEY, 116, "副手"),
+            // 界面
             ActionSlot(0, ActionType.KEY, 84, "聊天"),
-            ActionSlot(0, ActionType.KEY, 258, "列表"),
+            ActionSlot(0, ActionType.KEY, 47, "命令"),
+            ActionSlot(0, ActionType.KEY, 258, "玩家列表"),
+            ActionSlot(0, ActionType.KEY, 256, "菜单"),
+            ActionSlot(0, ActionType.KEY, 294, "切换视角"),
+            // 快捷栏
             ActionSlot(0, ActionType.KEY, 49, "1"),
             ActionSlot(0, ActionType.KEY, 50, "2"),
             ActionSlot(0, ActionType.KEY, 51, "3"),
-            ActionSlot(0, ActionType.KEY, 87, "前"),
-            ActionSlot(0, ActionType.KEY, 83, "后"),
-            ActionSlot(0, ActionType.KEY, 65, "左"),
-            ActionSlot(0, ActionType.KEY, 68, "右"),
+            ActionSlot(0, ActionType.KEY, 52, "4"),
+            ActionSlot(0, ActionType.KEY, 53, "5"),
+            ActionSlot(0, ActionType.KEY, 54, "6"),
+            ActionSlot(0, ActionType.KEY, 55, "7"),
+            ActionSlot(0, ActionType.KEY, 56, "8"),
+            ActionSlot(0, ActionType.KEY, 57, "9"),
+            ActionSlot(0, ActionType.KEY, 48, "0"),
+            // 功能键
+            ActionSlot(0, ActionType.KEY, 290, "隐藏 HUD"),
+            ActionSlot(0, ActionType.KEY, 291, "截图"),
+            ActionSlot(0, ActionType.KEY, 292, "调试屏"),
+            ActionSlot(0, ActionType.KEY, 296, "全屏"),
         )
     }
 }

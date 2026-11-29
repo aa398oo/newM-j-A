@@ -34,6 +34,8 @@ const jni = read('app/src/main/cpp/jni_bridge.cpp');
 const render = read('app/src/main/cpp/render_bridge.cpp');
 const surface = read('app/src/main/java/dev/mineport/launcher/game/GameSurfaceView.kt');
 const renderer = read('app/src/main/java/dev/mineport/launcher/game/NativeRenderer.kt');
+const actionPad = read('app/src/main/java/dev/mineport/launcher/input/ActionPad.kt');
+const bindPicker = read('app/src/main/java/dev/mineport/launcher/ui/game/BindPickerDialog.kt');
 
 // B1：DOWN 必须立即 press，且按下坐标取 DOWN 点（多点触控改造后入口是 pointerDown）。
 must('B1 DOWN 立即 press', host, /fun pointerDown\([\s\S]{0,900}?inject\(x, y, ACTION_PRESS\)/,
@@ -221,6 +223,18 @@ add('失败给出可操作建议', /一个进程只能建一次 JVM/.test(codeOn
   '只说「失败了」等于没说');
 
 const failed = checks.filter((c) => !c.ok);
+// ---- 自定义按键（改键面板 / 键池 / 每帧日志限流） ----
+must('键池覆盖移动与界面', actionPad, /"前进"[\s\S]{0,600}"玩家列表"/, '只有 8 个默认槽的循环切换不够用');
+must('键池包含快捷栏十键', actionPad, /49, "1"[\s\S]{0,700}48, "0"/, '数字键是换物品栏最常用的');
+must('改键面板列全部候选', bindPicker, /items\(ActionPad\.REBIND_POOL\)/, '网格一次看全，不用点十几次');
+must('改键面板给高度上界', bindPicker, /heightIn\(max = 320\.dp\)/, 'AlertDialog 的 text 槽是 wrap 高度，没上界滚不动');
+must('编辑态点槽走回调', host, /val handler = onSlotEdit[\s\S]{0,80}handler\(idx\) else pad\.cycleSlot\(idx\)/, '没有订阅者要能退回循环切换');
+must('点槽弹出面板', activity, /host\.onSlotEdit = \{ index -> pickSlot = index \}/, '编辑模式的出口');
+must('选完立刻落盘', activity, /actionPad\.bind\(pickSlot, picked\)/, 'bind 内部会回调 onBindingsChange');
+must('触摸日志默认关闭', host, /const val TRACE_ENABLED = false/, '每 MOVE 一次 appendText 等于 UI 线程做磁盘 I/O，表现为视角抽动');
+must('指针日志限流', jni, /ptrLogCount\.fetch_add\(1\) % 120/, '每帧一条 LOGI 会把 logcat 打爆');
+must('pending 诊断限流', jni, /pendLogCount\.fetch_add\(1\) % 240/, '同上');
+
 for (const c of checks) {
   console.log((c.ok ? '  OK   ' : ' FAIL  ') + c.name + '  —  ' + c.detail);
 }
