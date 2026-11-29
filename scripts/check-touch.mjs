@@ -228,6 +228,14 @@ add('失败覆盖层用 TextView', /errorBanner \?: TextView\(this\)/.test(codeO
   'Compose/GL 在失败态可能不可用，最简单的 View 最可靠');
 add('三个失败分支都上屏', (codeOnly(activity).match(/showBanner\(why\)/g) || []).length >= 3,
   '只提示一处等于另外两处仍然黑屏');
+add('编辑态拖动带吸附', /fun dragSlotWithSnap\(/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/ActionPad.kt'))),
+  'FCL 编辑器同款：中线/贴边/相邻键中线，10dp 内吸附');
+add('吸附候选含屏幕中线', /candX.add\(screenW \/ 2f\)/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/ActionPad.kt'))),
+  '中线是最常用的对齐基准');
+add('吸附时画参考线', /snapGuideX\?\.let \{ gx ->[\s\S]{0,80}?drawLine\(/.test(codeOnly(read('app/src/main/java/dev/mineport/launcher/input/ActionOverlay.kt'))),
+  '吸到哪条线要让用户看见，否则手感像"粘住"');
+add('抬手清参考线', /pad\?\.clearSnapGuides\(\)/.test(codeOnly(host)),
+  '线只在拖动期间存在');
 add('失败给出可操作建议', /一个进程只能建一次 JVM/.test(codeOnly(activity)),
   '只说「失败了」等于没说');
 
@@ -235,7 +243,7 @@ add('失败给出可操作建议', /一个进程只能建一次 JVM/.test(codeOn
 must('槽位存归一化位置', actionPad, /val nx: Float = Float\.NaN,[\s\S]{0,80}val ny: Float = Float\.NaN/, '存像素换手机/改大小就要迁移，归一化才稳');
 must('默认仍是环形排布', actionPad, /const val RING_RATIO = 0\.72f/, '老存档没有 nx/ny，必须退回环形外观');
 must('命中按按钮圆心', actionPad, /fun hitButton\([\s\S]{0,900}?hypot\(x - sx, y - sy\)/, '扇形角度判定拖过的键就点不到了');
-must('拖动改归一化坐标', host, /pad\.dragSlot\(editPressSlot, \(x - g\.cx\) \/ g\.r, \(y - g\.cy\) \/ g\.r\)/, '归一化 = 相对轮盘半径');
+must('拖动写屏幕千分比并吸附', host, /pad\.dragSlotWithSnap\(/, '拖动按屏幕千分比落盘，带 10dp 吸附');
 must('拖动阈值区分点与拖', host, /editDragging = true[\s\S]{0,400}?dragSlot/, '不区分就一点就弹面板，拖不动');
 must('抬手才落盘位置', host, /editDragging\) \{[\s\S]{0,80}?pad\.commitBindings\(\)/, '拖动过程每帧写盘会卡');
 must('位置进 json', read('app/src/main/java/dev/mineport/launcher/input/PadPrefs.kt'), /put\("nx", slot\.nx\.toDouble\(\)\)/, '不落盘等于每次进游戏都回到环形');

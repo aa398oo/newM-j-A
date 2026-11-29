@@ -98,6 +98,12 @@ class ActionPad(
     var editSlot by mutableStateOf(-1)
         private set
 
+    /** 吸附参考线（屏幕坐标；null = 当前没有吸附）。由 ActionOverlay 画绿线。 */
+    var snapGuideX by mutableStateOf<Float?>(null)
+        private set
+    var snapGuideY by mutableStateOf<Float?>(null)
+        private set
+
     /**
      * 当前模式。编辑态与游戏态**互斥**：进入编辑一定先 `up()`（松开所有按住的键），
      * 避免「正在按住攻击时点编辑」导致按键卡死。编辑态本身不进持久化模型——
@@ -314,6 +320,66 @@ class ActionPad(
         next[index] = next[index].copy(permilleX = px, permilleY = py)
         slots = next
         markTouch()
+    }
+
+    /**
+     * 编辑态拖动 + 吸附。
+     *
+     * 候选线有三类：屏幕水平/垂直中线、贴边（留半个键宽）、其它按键的中心线。
+     * 距离小于 tolPx 就吸过去，并把命中的线记到 [snapGuideX]/[snapGuideY] 让画布画参考线——
+     * 这是 FCL 编辑器「绿色参考线」的做法，手摆一排键时不用靠眼估间距。
+     */
+    fun dragSlotWithSnap(
+        index: Int,
+        screenW: Int,
+        screenH: Int,
+        x: Float,
+        y: Float,
+        tolPx: Float
+    ) {
+        if (index !in slots.indices || screenW <= 0 || screenH <= 0) return
+        val half = slotSizePx(screenW, screenH, index) / 2f
+        val candX = ArrayList<Float>(slots.size + 3)
+        candX.add(screenW / 2f)
+        candX.add(half)
+        candX.add(screenW - half)
+        val candY = ArrayList<Float>(slots.size + 3)
+        candY.add(screenH / 2f)
+        candY.add(half)
+        candY.add(screenH - half)
+        for (i in slots.indices) {
+            if (i == index) continue
+            val p = slotCenterOnScreen(screenW, screenH, screenW / 2f, screenH / 2f, i)
+            candX.add(p.first)
+            candY.add(p.second)
+        }
+        var bestX: Float? = null
+        var bestDx = tolPx
+        for (c in candX) {
+            val d = kotlin.math.abs(x - c)
+            if (d <= bestDx) {
+                bestDx = d
+                bestX = c
+            }
+        }
+        var bestY: Float? = null
+        var bestDy = tolPx
+        for (c in candY) {
+            val d = kotlin.math.abs(y - c)
+            if (d <= bestDy) {
+                bestDy = d
+                bestY = c
+            }
+        }
+        snapGuideX = bestX
+        snapGuideY = bestY
+        dragSlotToScreen(index, screenW, screenH, bestX ?: x, bestY ?: y)
+    }
+
+    /** 清掉吸附参考线（抬手/退出编辑时调用）。 */
+    fun clearSnapGuides() {
+        snapGuideX = null
+        snapGuideY = null
     }
 
     /** 调整按键大小（千分比）。 */

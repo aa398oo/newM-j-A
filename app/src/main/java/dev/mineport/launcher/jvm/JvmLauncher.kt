@@ -307,7 +307,14 @@ object JvmLauncher {
             // 识别到才会调 nativeInitGl4esInternals 初始化 GL4ES 内部状态。不设它时
             // LWJGL 默认按 liblwjgl_opengl.so 处理，GL4ES 的 FBO 路径没初始化，
             // MC 建 Framebuffer 后会报 GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT。
-            add("-Dorg.lwjgl.opengl.libname=libng_gl4es.so")
+            // 路线 C：GL 3.3 → GLES 3.2 直通层。libgl33passthrough 把 GL 3.3 入口
+            // 直接转给系统 GLES（Mali 的 GLES 3.2 覆盖了 GL 3.3 的绝大部分），
+            // 覆盖不足时会在启动早期就报缺函数——这正是我们要拿到的第一手数据。
+            add(
+                "-Dorg.lwjgl.opengl.libname=" +
+                    if (spec.backend.equals("gl33", ignoreCase = true)) "libgl33passthrough.so"
+                    else "libng_gl4es.so"
+            )
             add("-Dfcl.instance.id=" + spec.instanceId)
             add("-Dfcl.game.dir=" + spec.gameDir.absolutePath)
             add("-Dfcl.assets.dir=" + spec.assetsDir.absolutePath)

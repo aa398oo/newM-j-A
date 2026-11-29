@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.mineport.launcher.MineportApplication
 import dev.mineport.launcher.data.GameInstance
+import dev.mineport.launcher.data.RenderBackend
 import dev.mineport.launcher.input.ActionPad
 import dev.mineport.launcher.input.ActionSlot
 import dev.mineport.launcher.input.ActionType
@@ -455,7 +456,11 @@ class GameActivity : ComponentActivity() {
                 " maxFps=" + perf.maxFps + " gc=" + perf.gc)
         }.onFailure { Log.w(TAG, "写 options.txt 失败", it) }
 
-        val backend = if (shaderPlan.outcome == ShaderOutcome.ZINK) "zink" else "gl4es"
+        val backend = when {
+            instance.renderBackend == RenderBackend.GL33 -> "gl33"
+            shaderPlan.outcome == ShaderOutcome.ZINK -> "zink"
+            else -> "gl4es"
+        }
         val width = if (instance.resolutionWidth > 0) instance.resolutionWidth else 1280
         val height = if (instance.resolutionHeight > 0) instance.resolutionHeight else 720
 

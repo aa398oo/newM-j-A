@@ -60,6 +60,19 @@ fun ActionOverlay(
         val h = size.height.toInt()
         val strokePx = 1.5.dp.toPx()
 
+        // 吸附参考线（FCL 编辑器同款）：拖动的键贴近中线/贴边/其它键中线时，
+        // 画一条贯穿屏幕的细绿线，告诉用户「吸到了哪一条」。
+        if (editing) {
+            val guide = Color(0x9922D3A6)
+            val guideStroke = 1.dp.toPx()
+            pad.snapGuideX?.let { gx ->
+                drawLine(guide, Offset(gx, 0f), Offset(gx, size.height), guideStroke)
+            }
+            pad.snapGuideY?.let { gy ->
+                drawLine(guide, Offset(0f, gy), Offset(size.width, gy), guideStroke)
+            }
+        }
+
         pad.slots.forEachIndexed { index, slot ->
             val (sx, sy) = pad.slotCenterOnScreen(w, h, center.x, center.y, index)
             val radius = pad.slotSizePx(w, h, index) / 2f

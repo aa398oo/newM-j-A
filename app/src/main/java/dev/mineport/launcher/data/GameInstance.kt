@@ -9,12 +9,15 @@ import java.util.UUID
 enum class RenderBackend {
     @SerialName("gl4es") GL4ES,
     @SerialName("zink") ZINK,
+    /** 自研的 GL 3.3 → GLES 3.2 直通层（路线 C，实验，覆盖不全时会在启动早期报缺函数）。 */
+    @SerialName("gl33") GL33,
     @SerialName("auto") AUTO;
 
     val displayName: String
         get() = when (this) {
             GL4ES -> "GL4ES"
             ZINK -> "Zink + Turnip（实验）"
+            GL33 -> "GL 3.3 直通（实验）"
             AUTO -> "自动"
         }
 }

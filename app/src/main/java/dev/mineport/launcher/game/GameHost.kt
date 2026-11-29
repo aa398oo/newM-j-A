@@ -250,10 +250,16 @@ class GameHostLayout @JvmOverloads constructor(
                                         trace("edit: drag slot " + editPressSlot)
                                     }
                                     if (editDragging) {
-                                        val g = wheelGeometry()
-                                        if (g != null) {
-                                            pad.dragSlot(editPressSlot, (x - g.cx) / g.r, (y - g.cy) / g.r)
-                                        }
+                                        // 拖动写屏幕千分比并带吸附：屏幕中线/贴边/其它键中线
+                                        // 距离小于 10dp 就吸过去，ActionOverlay 会画绿色参考线。
+                                        pad.dragSlotWithSnap(
+                                            editPressSlot,
+                                            width,
+                                            height,
+                                            x,
+                                            y,
+                                            10f * density
+                                        )
                                     }
                                 }
                             }
@@ -422,6 +428,7 @@ class GameHostLayout @JvmOverloads constructor(
                 editPressBefore = -1
                 editDragging = false
                 editResizing = false
+                pad?.clearSnapGuides()
             }
             else -> injector.pointerUp(id)
         }
