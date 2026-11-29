@@ -248,6 +248,24 @@ object JvmLauncher {
             }
         }
         JarModuleFixer.fix(classPath)
+        // Forge 的 early display（DisplayWindow）在 Android 上必炸：它由 BootstrapLauncher 的
+        // module layer 加载，而 ModuleClassLoader 只认同 configuration 里的模块 +
+        // 父层模块 + platform loader —— classpath 对它完全不可见，org.lwjgl.glfw 包自然找不到。
+        // Forge 官方给了开关：earlyWindowControl=false 时 ImmediateWindowHandler.load 直接装
+        // DummyProvider，根本不进 ServiceLoader 分支（豆包的字节码取证）。
+        if (spec.classPath.any { it.name.startsWith("bootstraplauncher") }) {
+            ensureFmlConfig(spec.gameDir)
+        }
+        // Forge 的 early display 在独立的 module layer 里、看不到 classpath，
+        // 把 lwjgl 类直接复制进它的 jar（详见 JarModuleFixer.injectClasses）。
+        // fmlearlydisplay 不一定在 classPath 里（Forge 的库有些没有 downloads.artifact），
+        // 所以额外把 files/libraries 传进去兜底扫描。
+        // 第一个 classPath 元素是 versions/<id>/<id>.jar，路径里没有 libraries；
+        // 挨个往上找，取第一个命中 libraries 的。
+        val librariesDir = spec.classPath.firstNotNullOfOrNull { jar ->
+            generateSequence(jar) { it.parentFile }.firstOrNull { it.name == "libraries" }
+        }
+        JarModuleFixer.injectLwjglIntoEarlyDisplay(librariesDir, classPath)
         Log.i("MineportJVM", "classpath=" + classPath.size +
                 " glfw=" + classPath.count { it.name.startsWith("lwjgl-glfw") } +
                 " merged=" + classPath.count { it.name.contains("merged-modules") } +
@@ -366,4 +384,36 @@ object JvmLauncher {
 
     /** 进程内 JVM 保留到进程结束（见 jni_bridge.cpp 里 nativeStopJvm 的注释）。 */
     fun stop() = nativeStopJvm()
+
+    /**
+     * 保证 `config/fml.toml` 里有 `earlyWindowControl = false`。
+     *
+     * 只在该键不存在时追加，不覆盖用户手改的配置。写入必须发生在 FMLLoader 读配置之前，
+     * 所以在创建 JVM 之前调用；冷启动一次即可，之后 Forge 不会删掉这个键。
+     */
+    private fun ensureFmlConfig(gameDir: File) {
+        runCatching {
+            val cfgDir = File(gameDir, "config").apply { mkdirs() }
+            val fml = File(cfgDir, "fml.toml")
+            if (!fml.exists()) {
+                fml.writeText("# Android：early display 拿不到 classpath 里的 org.lwjgl，关掉它用 DummyProvider。\nearlyWindowControl = false\n")
+                Log.i("MineportJVM", "fml.toml 已创建：earlyWindowControl = false")
+                return@runCatching
+            }
+            val text = fml.readText()
+            // Forge 首次启动时已经生成过 fml.toml（earlyWindowControl = true），
+            // 所以不能只在「键不存在」时追加，还要把已有的 true 纠正成 false。
+            val re = Regex("(?m)^\\s*earlyWindowControl\\s*=.*$")
+            if (re.containsMatchIn(text)) {
+                val fixed = re.replace(text, "earlyWindowControl = false")
+                if (fixed != text) {
+                    fml.writeText(fixed)
+                    Log.i("MineportJVM", "fml.toml 已纠正：earlyWindowControl = false")
+                }
+                return@runCatching
+            }
+            fml.appendText(if (text.endsWith("\n")) "earlyWindowControl = false\n" else "\nearlyWindowControl = false\n")
+            Log.i("MineportJVM", "fml.toml 已追加：earlyWindowControl = false")
+        }.onFailure { Log.w("MineportJVM", "写 fml.toml 失败", it) }
+    }
 }

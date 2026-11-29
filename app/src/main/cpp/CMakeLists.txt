@@ -25,3 +25,8 @@ target_link_libraries(fclandroid
         dl
         EGL
         GLESv2)
+
+# GL 3.3 -> GLES 3.2 直通层（路线 C 骨架）。默认不被加载，由 -Dorg.lwjgl.opengl.libname=
+# 指向它时才生效，见 docs/性能-优化路线.md。
+add_library(gl33passthrough SHARED ng_gl_passthrough.cpp)
+target_link_libraries(gl33passthrough dl log)

@@ -122,19 +122,21 @@ object MinecraftLauncher {
             // 但如果这里把 module jar 去重掉（它已经在 classPath 里），
             // BootstrapLauncher 反而可能拿不到它——保持顺序稳定地全部塞进去。
             //
-            // 2026-11-29：nashorn-core 必须排除。它是自动模块，module-info 里
-            // requires org.objectweb.asm.util；而 JarModuleFinder 建表时对 ASM 那几个
-            // 具名模块（asm-util 有 module-info.class）无法解析出模块，于是整个 layer
-            // 解析失败：FindException: Module org.objectweb.asm.util not found,
-            // required by org.openjdk.nashorn。nashorn 只在游戏跑 JS 脚本时才用得到
-            // （Forge 启动路径不需要），把它从模块发现里摘掉最省事。
+            // 2026-11-29：nashorn-core 曾经从 classpath 摘掉过一阵子。
+            // 当时它 requires org.objectweb.asm.util，而 ASM 那几个 jar 里带具名
+            // module-info.class，JarModuleFinder 读不出来 → 整个 layer 解析失败：
+            //   FindException: Module org.objectweb.asm.util not found,
+            //   required by org.openjdk.nashorn
+            // 现在 ASM 已经被 JarModuleFixer 统一转成自动模块（org.objectweb.asm.*），
+            // 这个 requires 能满足了；反过来 Forge 的启动脚本用
+            // NashornScriptEngineFactory，摘掉它就 NoClassDefFoundError。
+            // 所以这里不再过滤 nashorn —— 让它作为真模块（jar 里有 module-info）参与解析。
             // 2026-11-29：必须按绝对路径去重。asm 那 5 个 jar 既在 classPath（版本库）
             // 又在 moduleJars（Forge 的 -p 参数）里，重复出现会让 JarModuleFinder 建出
             // 两个同名模块，Configuration.resolveAndBind 直接找不到模块。
             val seenPaths = HashSet<String>()
             val fullClassPath = (classPath + moduleJars)
                 .filter { seenPaths.add(it.absolutePath) }
-                .filterNot { it.name.contains("nashorn", ignoreCase = true) }
             android.util.Log.i(
                 "MineportGame",
                 "plan: lwjgl=" + fullClassPath.filter { it.path.contains("lwjgl") }.joinToString(",") { it.name } +

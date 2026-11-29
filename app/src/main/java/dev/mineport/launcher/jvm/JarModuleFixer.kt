@@ -1,7 +1,11 @@
 package dev.mineport.launcher.jvm
 
 import android.util.Log
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -205,5 +209,77 @@ object JarModuleFixer {
             }
         }
         return true
+    }
+    /**
+     * 把 [sources] 里以 [prefix] 开头的类复制进 [target] jar。
+     *
+     * 为什么需要：Forge 的 early display（`fmlearlydisplay-*.jar`）跑在
+     * BootstrapLauncher 建出来的 module layer 里，那个 layer 的 parent 只有
+     * boot layer —— classpath 的 unnamed 模块对被模块化的 jar 不可见。
+     * `fmlearlydisplay` 是自动模块（无 module-info），requires 推不出
+     * `org.lwjgl`，于是 `DisplayWindow` 一碰 `org.lwjgl.glfw.GLFWImage` 就
+     * `NoClassDefFoundError`。把 lwjgl 类复制进它的 jar：类与使用者同模块，
+     * 一定能加载；模块隔离下与独立的 `org.lwjgl` 模块不冲突。代价是 jar 大 ~1.5MB。
+     *
+     * 幂等：已经注入过（第一个类已存在）直接返回 0。
+     */
+    fun injectClasses(target: File, sources: Collection<File>, prefix: String): Int {
+        if (!target.isFile) return 0
+        val payload = LinkedHashMap<String, ByteArray>()
+        sources.forEach { jar ->
+            if (!jar.isFile) return@forEach
+            runCatching {
+                ZipFile(jar).use { zf ->
+                    zf.entries().asSequence()
+                        .filter { !it.isDirectory && it.name.startsWith(prefix) }
+                        .filterNot { it.name.endsWith("module-info.class") }
+                        .forEach { e -> payload[e.name] = zf.getInputStream(e).use { it.readBytes() } }
+                }
+            }.onFailure { Log.w(TAG, "读取待注入 jar 失败：" + jar.name, it) }
+        }
+        if (payload.isEmpty()) return 0
+        runCatching { ZipFile(target).use { zf -> if (zf.getEntry(payload.keys.first()) != null) return 0 } }
+        val tmp = File(target.parentFile, target.name + ".inject")
+        return runCatching {
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(tmp))).use { out ->
+                ZipFile(target).use { zf ->
+                    zf.entries().asSequence().forEach { e ->
+                        if (e.isDirectory) return@forEach
+                        out.putNextEntry(ZipEntry(e.name))
+                        zf.getInputStream(e).use { it.copyTo(out) }
+                        out.closeEntry()
+                    }
+                }
+                payload.forEach { (name, bytes) ->
+                    out.putNextEntry(ZipEntry(name))
+                    out.write(bytes)
+                    out.closeEntry()
+                }
+            }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            Log.i(TAG, "注入 " + payload.size + " 个类进 " + target.name)
+            payload.size
+        }.getOrElse {
+            Log.w(TAG, "注入失败：" + target.name, it)
+            tmp.delete()
+            0
+        }
+    }
+
+    /**
+     * 找到 early display 的 jar，把 [lwjglJars] 里的 lwjgl 类注入进去。
+     *
+     * 不能只从 classPath 里找：版本 json 里 Forge 的库有些没有 downloads.artifact，
+     * 拼 classpath 时被跳过，`fmlearlydisplay` 往往不在其中。所以这里给一个
+     * [librariesDir] 兜底去扫（`files/libraries`）。
+     */
+    fun injectLwjglIntoEarlyDisplay(librariesDir: File?, lwjglJars: Collection<File>): Int {
+        val fed = librariesDir?.walkTopDown()?.firstOrNull { it.isFile && it.name.startsWith("fmlearlydisplay-") }
+            ?: return 0
+        val lwjgl = lwjglJars.filter { it.isFile && it.name.startsWith("lwjgl") }
+        if (lwjgl.isEmpty()) return 0
+        val n = injectClasses(fed, lwjgl, "org/lwjgl/")
+        if (n > 0) Log.i(TAG, "early display 注入 lwjgl 类：" + n + " 个 -> " + fed.name)
+        return n
     }
 }
