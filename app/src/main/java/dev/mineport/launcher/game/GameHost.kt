@@ -79,6 +79,13 @@ class GameHostLayout @JvmOverloads constructor(
 
     /** 正在长按的小球：pointerId / 按下坐标。 */
     private var ballPressId = -1
+
+    /** 编辑态按下的那根手指与起点：用来区分「点一下改键」和「拖着挪位置」。 */
+    private var editPressId = -1
+    private var editPressX = 0f
+    private var editPressY = 0f
+    private var editPressSlot = -1
+    private var editDragging = false
     private var ballPressX = 0f
     private var ballPressY = 0f
 
@@ -174,6 +181,23 @@ class GameHostLayout @JvmOverloads constructor(
                                 }
                             }
                         }
+                        OWNER_EDIT -> {
+                            val pad = actionPad
+                            if (pad != null && editPressId == id && editPressSlot >= 0) {
+                                if (!editDragging &&
+                                    (abs(x - editPressX) > dragSlopPx || abs(y - editPressY) > dragSlopPx)
+                                ) {
+                                    editDragging = true
+                                    trace("edit: drag slot " + editPressSlot)
+                                }
+                                if (editDragging) {
+                                    val g = wheelGeometry()
+                                    if (g != null) {
+                                        pad.dragSlot(editPressSlot, (x - g.cx) / g.r, (y - g.cy) / g.r)
+                                    }
+                                }
+                            }
+                        }
                         OWNER_MOVE_PAD -> movePad?.move(x, y)
                         else -> injector.pointerMove(id, x, y)
                     }
@@ -232,14 +256,13 @@ class GameHostLayout @JvmOverloads constructor(
                 pad.exitEdit()
                 trace("edit: done")
             } else {
-                val idx = pad.hit(geo.cx, geo.cy, x, y, geo.r, innerPx = centerPx, lastIndex = -1)
-                if (idx >= 0) {
-                    // 交给上层弹「选按键」面板：31 个候选让用户逐个点比循环切换直观得多。
-                    // 没有订阅者时退回循环切换，保证快捷键仍然可用。
-                    val handler = onSlotEdit
-                    if (handler != null) handler(idx) else pad.cycleSlot(idx)
-                    trace("edit: slot " + idx + " -> " + pad.slots[idx].label)
-                }
+                // 编辑态按在某个按钮上：先只记账。抬手指才决定是「点（改键）」还是「拖（挪位置）」，
+                // 否则一按下就弹面板，就没法拖了。
+                editPressId = id
+                editPressX = x
+                editPressY = y
+                editPressSlot = pad.hitButton(geo.cx, geo.cy, geo.r, x, y)
+                editDragging = false
             }
             owners.put(id, OWNER_EDIT)
             return true
@@ -268,7 +291,7 @@ class GameHostLayout @JvmOverloads constructor(
         }
         if (dist > geo.r * ActionPad.OUTER_RATIO) return false
         pad.markTouch()
-        val idx = pad.hit(geo.cx, geo.cy, x, y, geo.r, innerPx = centerPx, lastIndex = -1)
+        val idx = pad.hitButton(geo.cx, geo.cy, geo.r, x, y)
         owners.put(id, OWNER_WHEEL)
         wheelIndex.put(id, idx)
         if (idx >= 0) slotAt(idx)?.let { onWheelAction?.invoke(it, true) }
@@ -286,8 +309,23 @@ class GameHostLayout @JvmOverloads constructor(
                 releaseWheelPointer(id)
                 actionPad?.pointerUp()
             }
-            // 编辑态只吞触摸，不产生按键，收尾时什么都不用松。
-            OWNER_EDIT -> Unit
+            // 编辑态不产生按键：拖动过就落盘位置，没拖动就是一次「改键」点击。
+            OWNER_EDIT -> {
+                val pad = actionPad
+                if (pad != null && editPressId == id) {
+                    if (editDragging) {
+                        pad.commitBindings()
+                        trace("edit: drag end")
+                    } else if (editPressSlot >= 0) {
+                        val handler = onSlotEdit
+                        if (handler != null) handler(editPressSlot) else pad.cycleSlot(editPressSlot)
+                        trace("edit: slot " + editPressSlot)
+                    }
+                }
+                editPressId = -1
+                editPressSlot = -1
+                editDragging = false
+            }
             else -> injector.pointerUp(id)
         }
         owners.delete(id)
@@ -375,7 +413,7 @@ class GameHostLayout @JvmOverloads constructor(
         if (pad != null) {
             if (!pad.expanded) return -1
             val last = if (id >= 0) wheelIndex.get(id, -1) else -1
-            return pad.hit(geo.cx, geo.cy, x, y, geo.r, innerPx = centerPx, lastIndex = last)
+            return pad.hitButton(geo.cx, geo.cy, geo.r, x, y, last)
         }
         if (!inWheelCircle(x, y)) return -1
         val dx = x - geo.cx

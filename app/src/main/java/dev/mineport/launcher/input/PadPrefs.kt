@@ -100,6 +100,9 @@ class PadPrefs(context: Context) {
                         type = type,
                         code = obj.optInt("code", fallback[i].code),
                         label = obj.optString("label", fallback[i].label),
+                        // 没摆过位置的存档没有这两个字段：给 NaN，绘制与命中去算默认环形。
+                        nx = if (obj.has("nx")) obj.optDouble("nx", Double.NaN).toFloat() else Float.NaN,
+                        ny = if (obj.has("ny")) obj.optDouble("ny", Double.NaN).toFloat() else Float.NaN,
                     )
                 )
             }
@@ -121,6 +124,10 @@ class PadPrefs(context: Context) {
                         put("type", slot.type.name)
                         put("code", slot.code)
                         put("label", slot.label)
+                        if (!slot.nx.isNaN() && !slot.ny.isNaN()) {
+                            put("nx", slot.nx.toDouble())
+                            put("ny", slot.ny.toDouble())
+                        }
                     }
                 )
             }

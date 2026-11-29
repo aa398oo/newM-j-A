@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** 动作轮盘的模式：游戏态 / 编辑态。两者互斥。 */
@@ -24,6 +27,13 @@ data class ActionSlot(
     val type: ActionType,
     val code: Int,
     val label: String,
+    /**
+     * 归一化位置（相对轮盘半径，-1..1）。`NaN` = 还没摆过，用默认环形位置。
+     *
+     * 存归一化而不是像素：换手机、转屏、改轮盘大小都不用迁移（豆包 §21.9 的建议）。
+     */
+    val nx: Float = Float.NaN,
+    val ny: Float = Float.NaN,
 )
 
 /**
@@ -186,6 +196,78 @@ class ActionPad(
     }
 
     /**
+     * 某个槽位在屏幕上的圆心（px）。
+     *
+     * 摆过位置（[ActionSlot.nx]/[ActionSlot.ny] 不是 NaN）就用归一化坐标，
+     * 否则退回默认环形排布——这样老存档（没有 nx/ny）看起来跟以前一模一样。
+     */
+    fun slotCenter(cx: Float, cy: Float, radius: Float, index: Int): Pair<Float, Float> {
+        val slot = slots.getOrNull(index) ?: return cx to cy
+        if (!slot.nx.isNaN() && !slot.ny.isNaN()) {
+            return (cx + slot.nx * radius) to (cy + slot.ny * radius)
+        }
+        val step = 360.0 / slots.size
+        val rad = Math.toRadians(index * step - 90.0)
+        val r = radius * RING_RATIO
+        return (cx + cos(rad).toFloat() * r) to (cy + sin(rad).toFloat() * r)
+    }
+
+    /** 拖动一个槽位到归一化位置（编辑态用）。范围夹在 ±1，避免拖到屏幕外找不回来。 */
+    fun dragSlot(index: Int, nx: Float, ny: Float) {
+        if (index !in slots.indices) return
+        val next = slots.toMutableList()
+        next[index] = next[index].copy(nx = nx.coerceIn(-1f, 1f), ny = ny.coerceIn(-1f, 1f))
+        slots = next
+        markTouch()
+    }
+
+    /** 拖完位置、抬手时调用，触发持久化（拖动过程中不写盘，避免高频 IO）。 */
+    fun commitBindings() {
+        onBindingsChange?.invoke(slots)
+    }
+
+    /** 把槽位位置恢复成默认环形。 */
+    fun resetSlotPosition(index: Int) {
+        if (index !in slots.indices) return
+        val next = slots.toMutableList()
+        next[index] = next[index].copy(nx = Float.NaN, ny = Float.NaN)
+        slots = next
+        onBindingsChange?.invoke(slots)
+    }
+
+    /**
+     * 按「按钮圆心 + 半径」命中（自由布局用）。
+     *
+     * 跟老的扇形 [hit] 的区别：不再按角度分区，每个槽是一个独立圆，谁近算谁。
+     * 这样槽位被拖动后照样能命中，也支持「两个槽离得很近」。
+     */
+    fun hitButton(
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        x: Float,
+        y: Float,
+        lastIndex: Int = -1,
+    ): Int {
+        val touchR = radius * BUTTON_RATIO
+        if (lastIndex in slots.indices) {
+            val (sx, sy) = slotCenter(cx, cy, radius, lastIndex)
+            if (hypot(x - sx, y - sy) <= touchR * 1.25f) return lastIndex
+        }
+        var best = -1
+        var bestDist = touchR
+        slots.indices.forEach { i ->
+            val (sx, sy) = slotCenter(cx, cy, radius, i)
+            val d = hypot(x - sx, y - sy)
+            if (d <= bestDist) {
+                bestDist = d
+                best = i
+            }
+        }
+        return best
+    }
+
+    /**
      * 计算命中槽位。
      *
      * 按豆包评审建议：命中用**像素**而不是 dp/百分比，径向用**带**判定，角度加**滞回**。
@@ -229,7 +311,7 @@ class ActionPad(
 
     /** 手指按下：命中则上报 press。 */
     fun down(cx: Float, cy: Float, x: Float, y: Float, radius: Float) {
-        val idx = hit(cx, cy, x, y, radius)
+        val idx = hitButton(cx, cy, radius, x, y)
         if (idx < 0) return
         val slot = slots[idx]
         if (slot == activeSlot) return
@@ -241,7 +323,7 @@ class ActionPad(
     /** 手指拖动：滑到别的槽就换键（先松旧、再按新）。 */
     fun move(cx: Float, cy: Float, x: Float, y: Float, radius: Float) {
         if (activeSlot == null) return
-        val idx = hit(cx, cy, x, y, radius)
+        val idx = hitButton(cx, cy, radius, x, y, activeSlot?.index ?: -1)
         if (idx < 0) {
             // 拖到中心/圆外 → 松开当前槽，但不选新的
             activeSlot?.let { onSlot(it, false) }
@@ -270,6 +352,12 @@ class ActionPad(
 
         /** 外缘判定比例（超过就不触发）。 */
         const val OUTER_RATIO = 1.15f
+
+        /** 默认环形排布的半径比例（相对轮盘半径）：0.72 留出中心圆与边距。 */
+        const val RING_RATIO = 0.72f
+
+        /** 单个按钮的命中半径比例（相对轮盘半径）。 */
+        const val BUTTON_RATIO = 0.26f
 
         /** 默认 8 槽：跳跃 / 使用 / 攻击 / 丢弃 / 潜行 / 副手 / 视角切换 / 菜单。 */
         fun defaultSlots(): List<ActionSlot> = listOf(

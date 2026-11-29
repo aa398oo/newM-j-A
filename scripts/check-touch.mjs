@@ -169,8 +169,14 @@ add('UX-21 长按 1.5s 进编辑', /editLongPressMs\s*=\s*1500L/.test(codeOnly(h
   '长按小球 1500ms 进编辑模式');
 add('UX-21 编辑槽位循环改绑', /fun cycleSlot\(/.test(codeOnly(pad)) && /REBIND_POOL/.test(codeOnly(pad)),
   'cycleSlot 在 REBIND_POOL 里切到下一个动作并 bind');
-add('UX-21 OWNER_EDIT 收尾不产生按键', /OWNER_EDIT -> Unit/.test(codeOnly(host)),
-  'endPointer 对 OWNER_EDIT 什么都不松');
+const hostCode = codeOnly(host);
+// 注意：MOVE 分支里也有 `OWNER_EDIT -> {`，必须从 endPointer 函数体开始截，
+// 否则会断言到 MOVE 那段（那里本来就没有 commitBindings）。
+const endFn = hostCode.slice(hostCode.indexOf('private fun endPointer'));
+add('UX-21 编辑态收尾落盘位置', /OWNER_EDIT -> \{[\s\S]{0,600}?commitBindings\(\)/.test(endFn),
+  '拖完不落盘等于白拖');
+add('UX-21 编辑态收尾不产生按键', !/OWNER_EDIT -> \{[\s\S]{0,600}?onWheelAction/.test(endFn),
+  '编辑态只吞触摸，不能把改键动作当成游戏按键');
 add('UX-21 展开/收起那一指不出动作', /WHEEL_IGNORE/.test(codeOnly(host)),
   'wheelIndex 用 -2 哨兵，点球/点中心那条手势全程不触发槽位');
 add('UX-21 位置存归一化坐标', /fun setPadPosition\(/.test(codeOnly(host)) && /padNormX/.test(codeOnly(host))
@@ -222,13 +228,24 @@ add('三个失败分支都上屏', (codeOnly(activity).match(/showBanner\(why\)/
 add('失败给出可操作建议', /一个进程只能建一次 JVM/.test(codeOnly(activity)),
   '只说「失败了」等于没说');
 
+// ---- 自由布局（FCL 式：按键可拖到任意位置） ----
+must('槽位存归一化位置', actionPad, /val nx: Float = Float\.NaN,[\s\S]{0,80}val ny: Float = Float\.NaN/, '存像素换手机/改大小就要迁移，归一化才稳');
+must('默认仍是环形排布', actionPad, /const val RING_RATIO = 0\.72f/, '老存档没有 nx/ny，必须退回环形外观');
+must('命中按按钮圆心', actionPad, /fun hitButton\([\s\S]{0,900}?hypot\(x - sx, y - sy\)/, '扇形角度判定拖过的键就点不到了');
+must('拖动改归一化坐标', host, /pad\.dragSlot\(editPressSlot, \(x - g\.cx\) \/ g\.r, \(y - g\.cy\) \/ g\.r\)/, '归一化 = 相对轮盘半径');
+must('拖动阈值区分点与拖', host, /editDragging = true[\s\S]{0,400}?dragSlot/, '不区分就一点就弹面板，拖不动');
+must('抬手才落盘位置', host, /editDragging\) \{[\s\S]{0,80}?pad\.commitBindings\(\)/, '拖动过程每帧写盘会卡');
+must('位置进 json', read('app/src/main/java/dev/mineport/launcher/input/PadPrefs.kt'), /put\("nx", slot\.nx\.toDouble\(\)\)/, '不落盘等于每次进游戏都回到环形');
+must('老存档缺字段给 NaN', read('app/src/main/java/dev/mineport/launcher/input/PadPrefs.kt'), /has\("nx"\)\) obj\.optDouble\("nx", Double\.NaN\)/, '旧 json 没有 nx，不能当 0 处理（会全挤到中心）');
+must('绘制按归一化定位', read('app/src/main/java/dev/mineport/launcher/input/ActionWheel.kt'), /center\.x \+ action\.nx \* radius/, '画的位置必须和命中判定同一套公式');
+
 const failed = checks.filter((c) => !c.ok);
 // ---- 自定义按键（改键面板 / 键池 / 每帧日志限流） ----
 must('键池覆盖移动与界面', actionPad, /"前进"[\s\S]{0,600}"玩家列表"/, '只有 8 个默认槽的循环切换不够用');
 must('键池包含快捷栏十键', actionPad, /49, "1"[\s\S]{0,700}48, "0"/, '数字键是换物品栏最常用的');
 must('改键面板列全部候选', bindPicker, /items\(ActionPad\.REBIND_POOL\)/, '网格一次看全，不用点十几次');
 must('改键面板给高度上界', bindPicker, /heightIn\(max = 320\.dp\)/, 'AlertDialog 的 text 槽是 wrap 高度，没上界滚不动');
-must('编辑态点槽走回调', host, /val handler = onSlotEdit[\s\S]{0,80}handler\(idx\) else pad\.cycleSlot\(idx\)/, '没有订阅者要能退回循环切换');
+must('编辑态点槽走回调', host, /val handler = onSlotEdit[\s\S]{0,120}handler\(editPressSlot\) else pad\.cycleSlot\(editPressSlot\)/, '没有订阅者要能退回循环切换');
 must('点槽弹出面板', activity, /host\.onSlotEdit = \{ index -> pickSlot = index \}/, '编辑模式的出口');
 must('选完立刻落盘', activity, /actionPad\.bind\(pickSlot, picked\)/, 'bind 内部会回调 onBindingsChange');
 must('触摸日志默认关闭', host, /const val TRACE_ENABLED = false/, '每 MOVE 一次 appendText 等于 UI 线程做磁盘 I/O，表现为视角抽动');
