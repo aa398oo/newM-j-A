@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import dev.mineport.launcher.ui.motion.pressScale
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -380,7 +382,12 @@ private fun ContentRow(
     onUninstall: (() -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    val pressSource = remember { MutableInteractionSource() }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().pressScale(pressSource),
+        interactionSource = pressSource
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically

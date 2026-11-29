@@ -28,7 +28,8 @@ const add = (name, ok, detail = '') => checks.push({ name, ok, detail });
 const must = (name, src, pattern, why) =>
   add(name, src !== null && pattern.test(codeOnly(src)), src === null ? '文件缺失' : why);
 const mustNot = (name, src, pattern, why) =>
-  add(name, src !== null && !pattern.test(codeOnly(src)), src === null ? '文件缺失' : why);
+  
+add(name, src !== null && !pattern.test(codeOnly(src)), src === null ? '文件缺失' : why);
 
 const manifest = read('app/src/main/AndroidManifest.xml');
 const rootScreen = read('app/src/main/java/dev/mineport/launcher/ui/RootScreen.kt');
@@ -156,7 +157,7 @@ must('下载页搜索框不用浮动 label', downloads, /placeholder = \{ Text\(
 
 // —— 下载页：点版本进安装页（PCL 式安装预览）——
 const versionInstall = read('app/src/main/java/dev/mineport/launcher/ui/downloads/VersionInstallScreen.kt');
-must('点版本进安装页', downloads, /if \(pending != null\) \{\s*VersionInstallScreen\(/,
+must('点版本进安装页', downloads, /AnimatedContent\([\s\S]{0,200}?targetState = pending/,
   '版本行点了要进安装页，不是直接弹确认框');
 must('安装页有版本名输入', versionInstall, /BasicTextField\([\s\S]{0,900}?"版本名称"/,
   '要能改版本名（做进预览卡里，省横屏高度）');
@@ -215,7 +216,7 @@ must('版本页导入按钮进标题行', instances, /actions = \{[\s\S]{0,200}?
 // —— UX-16 首页三栏 ——
 const home = read('app/src/main/java/dev/mineport/launcher/ui/home/HomeScreen.kt');
 must('首页用 PageHeader', home, /PageHeader\([\s\S]{0,80}?title = "启动"/, 'UX-16：标题行与 rail 对齐');
-must('首页左右两栏', home, /HeroCard\([\s\S]{0,400}?Modifier\.weight\(1\.15f\)[\s\S]{0,400}?GalleryPane\([\s\S]{0,400}?weight\(0\.85f\)/,
+must('首页左右两栏', home, /weight\(1\.15f\)[\s\S]{0,900}?GalleryPane\([\s\S]{0,400}?weight\(0\.85f\)/,
   'UX-16：左主角卡 1.15、右版本画廊 0.85');
 must('首页封面吃剩余高度', home, /Cover\(instance, Modifier\.weight\(1f\)\)/,
   '横屏 375dp 高：封面必须让剩余空间给按钮和准备度 chip');
@@ -228,7 +229,7 @@ must('首页准备度三 chip', home, /"\+ 装 Fabric"[\s\S]{0,900}?"\+ 加光�
 must('首页版本画廊两列', home, /LazyVerticalGrid\([\s\S]{0,160}?GridCells\.Fixed\(2\)/, '右栏是网格');
 must('首页新建版本入口', home, /NewCard\(onClick = onDownload\)/, '最后一格进下载页');
 must('首页扫准备度', home, /fun scanReady\([\s\S]{0,900}?shaderpacks/, '设备信息挪到更多页，首页只留准备度扫描');
-must('首页启动走 GameActivity', home, /GameActivity\.intent\(context, primary\.id\)/, '启动入口只有一个，别绕回旧路径');
+must('首页启动走 GameActivity', home, /GameActivity\.intent\(context, hero\.id\)/, '启动入口只有一个，别绕回旧路径');
 must('RootScreen 传下载入口', rootScreen, /onOpenDownloads = \{ navigateTab\("downloads"\) \}/, '「+ 装 Fabric」要能跳到下载页');
 
 // —— UX-17 下载页分类完善：内容搜索分页 ——
@@ -536,6 +537,16 @@ must('失败横幅顶掉提示层',
   gameActivity,
   /private fun showBanner\(text: String\) \{\s*\r?\n\s*runOnUiThread \{\s*\r?\n\s*hideSplash\(\)/,
   '两个覆盖层叠在一起会互相遮');
+
+// ---- UX-20 平滑过渡（2026-11-29）----
+must('下载页分类切换有过渡', downloads, /label = "downloadTab"/, '切 chip 内容整块换，没过渡会闪');
+must('清单三态有交叉淡入', downloads, /label = "manifestState"/, 'loading→列表 直接替换太生硬');
+must('安装页进出横向推入', downloads, /label = "installPage"/, '点版本/返回整页换，缺推入像闪屏');
+must('安装页推入用 slideInHorizontally', downloads, /slideInHorizontally\(tween\(Motion\.MediumMs/, '横向位移才像翻页');
+must('首页 hero 换实例交叉淡入', home, /label = "homeHero"/, '换实例时 hero 整块重画');
+must('下载版本行有按压反馈', downloads, /pressScale\(pressSource\)/, '横屏点按面积大，缩一下手感更实');
+must('内容行有按压反馈', contentTab, /Modifier\.fillMaxWidth\(\)\.pressScale\(pressSource\)/, '同上');
+
 let failed = 0;
 for (const check of checks) {
   if (!check.ok) failed += 1;

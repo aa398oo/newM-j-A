@@ -56,6 +56,12 @@ import dev.mineport.launcher.data.Loader
 import dev.mineport.launcher.game.GameActivity
 import dev.mineport.launcher.ui.components.EmptyState
 import dev.mineport.launcher.ui.components.PageHeader
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import dev.mineport.launcher.ui.motion.Motion
 import dev.mineport.launcher.ui.motion.EnterFromBottom
 import dev.mineport.launcher.ui.motion.drawCommandBlock
 import dev.mineport.launcher.ui.motion.pressScale
@@ -112,14 +118,25 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                HeroCard(
-                    instance = primary,
-                    ready = ready.value,
-                    onLaunch = { context.startActivity(GameActivity.intent(context, primary.id)) },
-                    onOpenInstances = onOpenInstances,
-                    onOpenDownloads = onOpenDownloads,
+                // 换实例时 hero 整块重画：直接替换会「跳」一下，给一层交叉淡入。
+                AnimatedContent(
+                    targetState = primary,
+                    transitionSpec = {
+                        fadeIn(tween(Motion.MediumMs, easing = Motion.Ease))
+                            .togetherWith(fadeOut(tween(Motion.ExitMs, easing = Motion.Ease)))
+                    },
+                    label = "homeHero",
                     modifier = Modifier.weight(1.15f)
-                )
+                ) { hero ->
+                    HeroCard(
+                        instance = hero,
+                        ready = ready.value,
+                        onLaunch = { context.startActivity(GameActivity.intent(context, hero.id)) },
+                        onOpenInstances = onOpenInstances,
+                        onOpenDownloads = onOpenDownloads,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
                 GalleryPane(
                     instances = instances,
                     activeId = primary.id,

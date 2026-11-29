@@ -3,6 +3,16 @@ package dev.mineport.launcher.ui.downloads
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import dev.mineport.launcher.ui.motion.pressScale
+import dev.mineport.launcher.ui.motion.Motion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,50 +136,108 @@ fun DownloadsScreen(
     }
 
     // 安装页独占整个内容区（rail 之外）：它有自己的返回，不该再被「下载 + 分类」顶栏挤高度。
+    // 进出给一层横向推入：一直「啪」地换整页，点版本和点返回都像闪屏。
     val pending = installFor
-    if (pending != null) {
-        VersionInstallScreen(
+    AnimatedContent(
+        targetState = pending,
+        transitionSpec = {
+            val forward = targetState != null
+            val shift = if (forward) 1 else -1
+            (fadeIn(tween(Motion.MediumMs, easing = Motion.Ease)) +
+                slideInHorizontally(tween(Motion.MediumMs, easing = Motion.Ease)) { shift * it / 10 })
+                .togetherWith(fadeOut(tween(Motion.ExitMs, easing = Motion.Ease)))
+        },
+        label = "installPage"
+    ) { shown ->
+        if (shown != null) {
+            VersionInstallScreen(
+                container = container,
+                version = shown,
+                onBack = { installFor = null; versionsTick++ },
+                onDone = { created ->
+                    installFor = null
+                    versionsTick++
+                    Toast.makeText(appContext, "已创建版本 $created", Toast.LENGTH_LONG).show()
+                }
+            )
+            return@AnimatedContent
+        }
+        DownloadContent(
             container = container,
-            version = pending,
-            onBack = { installFor = null; versionsTick++ },
-            onDone = { created ->
-                installFor = null
-                versionsTick++
-                Toast.makeText(appContext, "已创建版本 $created", Toast.LENGTH_LONG).show()
-            }
+            tab = tab,
+            onTab = { tab = it },
+            manifestState = manifestState,
+            manifestSummary = manifestSummary,
+            onReload = { manifestReload++ },
+            instances = instances,
+            target = target,
+            menuOpen = menuOpen,
+            onMenuOpen = { menuOpen = it },
+            onPickTarget = { picked -> targetId = picked; menuOpen = false },
+            installedVersionIds = installedVersionIds,
+            installFor = installFor,
+            onInstallFor = { installFor = it },
+            onOpenInstances = onOpenInstances
         )
-        return
     }
+}
 
+@Composable
+private fun DownloadContent(
+    container: AppContainer,
+    tab: DownloadTab,
+    onTab: (DownloadTab) -> Unit,
+    manifestState: ManifestUiState,
+    manifestSummary: String?,
+    onReload: () -> Unit,
+    instances: List<GameInstance>,
+    target: GameInstance?,
+    menuOpen: Boolean,
+    onMenuOpen: (Boolean) -> Unit,
+    onPickTarget: (String) -> Unit,
+    installedVersionIds: Set<String>,
+    installFor: VersionEntry?,
+    onInstallFor: (VersionEntry) -> Unit,
+    onOpenInstances: () -> Unit
+) {
     Column(modifier = Modifier.fillMaxSize()) {
         DownloadTopBar(
             tab = tab,
             summary = manifestSummary,
-            onReload = { manifestReload++ },
+            onReload = onReload,
             target = target,
             instances = instances,
             menuOpen = menuOpen,
-            onMenuOpen = { menuOpen = it },
-            onTab = { tab = it },
-            onPickTarget = { picked ->
-                targetId = picked
-                menuOpen = false
-            }
+            onMenuOpen = onMenuOpen,
+            onTab = onTab,
+            onPickTarget = onPickTarget,
         )
 
         Box(modifier = Modifier.weight(1f)) {
-            val kind = tab.type
-            if (kind == null) {
-                VersionTab(
-                    state = manifestState,
-                    installed = installedVersionIds,
-                    onReload = { manifestReload++ },
-                    onSelect = { installFor = it }
-                )
-            } else {
-                // key(kind)：切分类时整棵子树重建，滚动位置/关键词/结果都不串台。
-                key(kind, target?.id) {
-                    ContentTab(kind = kind, instance = target, onOpenInstances = onOpenInstances)
+            // 分类切换给一层 260ms 的淡入 + 12dp 上移：横屏点 chip 时内容整块换掉，
+            // 没有过渡会「闪一下」。AnimatedContent 只做视觉，state 归各自的 key 子树管。
+            AnimatedContent(
+                targetState = tab to target?.id,
+                transitionSpec = {
+                    (fadeIn(tween(Motion.MediumMs, easing = Motion.Ease)) +
+                        slideInVertically(tween(Motion.MediumMs, easing = Motion.Ease)) { it / 28 })
+                        .togetherWith(fadeOut(tween(Motion.ExitMs, easing = Motion.Ease)))
+                },
+                label = "downloadTab"
+            ) { (currentTab, _) ->
+                val kind = currentTab.type
+                if (kind == null) {
+                    VersionTab(
+                        state = manifestState,
+                        installed = installedVersionIds,
+                        onReload = onReload,
+                        onSelect = onInstallFor
+                    )
+                } else {
+                    // key(kind)：切分类时整棵子树重建，滚动位置/关键词/结果都不串台。
+                    key(kind, target?.id) {
+                        ContentTab(kind = kind, instance = target, onOpenInstances = onOpenInstances)
+                    }
                 }
             }
         }
@@ -296,14 +364,25 @@ private fun VersionTab(
     onSelect: (VersionEntry) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        when (val snapshot = state) {
-            is ManifestUiState.Loading -> LoadingBlock()
-            is ManifestUiState.Error -> ErrorBlock(snapshot.message, onReload)
-            is ManifestUiState.Ready -> VersionList(
-                state = snapshot,
-                installed = installed,
-                onSelect = onSelect
-            )
+        // 三态之间交叉淡入：清单加载完直接「啪」地换成列表太生硬。
+        AnimatedContent(
+            targetState = state,
+            transitionSpec = {
+                (fadeIn(tween(Motion.SmallMs, easing = Motion.Ease)) +
+                    slideInVertically(tween(Motion.SmallMs, easing = Motion.Ease)) { it / 40 })
+                    .togetherWith(fadeOut(tween(Motion.MicroMs, easing = Motion.Ease)))
+            },
+            label = "manifestState"
+        ) { snapshot ->
+            when (snapshot) {
+                is ManifestUiState.Loading -> LoadingBlock()
+                is ManifestUiState.Error -> ErrorBlock(snapshot.message, onReload)
+                is ManifestUiState.Ready -> VersionList(
+                    state = snapshot,
+                    installed = installed,
+                    onSelect = onSelect
+                )
+            }
         }
     }
 }
@@ -407,9 +486,12 @@ private fun VersionList(
             }
         }
         items(shown, key = { it.id }) { version ->
+            // 按下 0.97 缩一下再弹回：列表行没有 ripple 之外的手感，横屏点按面积大，这点反馈很值。
+            val pressSource = remember { MutableInteractionSource() }
             Card(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onSelect(version) }
+                modifier = Modifier.fillMaxWidth().pressScale(pressSource),
+                onClick = { onSelect(version) },
+                interactionSource = pressSource
             ) {
                 Row(
                     modifier = Modifier
