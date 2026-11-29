@@ -433,6 +433,189 @@ GLAPI void glFlush() {
     if (f) f();
 }
 
+
+// ============================================================
+// P0 补充入口（MC 1.20.1 启动与渲染路径必需）
+//
+// 统一用两个宏，一行一个纯转发：
+//   PASS_V   void 函数
+//   PASS_R   有返回值的函数（f 为空时给默认值）
+// 缺函数时 sym() 会打 "missing GLES symbol: xxx"，不在这里重复打日志。
+// ============================================================
+
+#define PASS_V(name, params, args)                                            \
+    GLAPI void name params {                                                  \
+        using Fn = void (*) params;                                           \
+        static Fn f = get<Fn>(#name);                                         \
+        if (f) f args;                                                        \
+    }
+
+#define PASS_R(ret, def, name, params, args)                                  \
+    GLAPI ret name params {                                                   \
+        using Fn = ret (*) params;                                            \
+        static Fn f = get<Fn>(#name);                                         \
+        return f ? f args : (def);                                            \
+    }
+
+// ---- 状态 ----
+PASS_V(glClearStencil, (GLint s), (s))
+PASS_V(glColorMask, (GLboolean r, GLboolean g, GLboolean b, GLboolean a), (r, g, b, a))
+PASS_V(glStencilFunc, (GLenum func, GLint ref, GLuint mask), (func, ref, mask))
+PASS_V(glStencilOp, (GLenum sfail, GLenum dpfail, GLenum dppass), (sfail, dpfail, dppass))
+PASS_V(glStencilMask, (GLuint mask), (mask))
+PASS_V(glLineWidth, (GLfloat w), (w))
+PASS_V(glPointSize, (GLfloat s), (s))
+PASS_V(glPolygonOffset, (GLfloat factor, GLfloat units), (factor, units))
+PASS_V(glBlendEquation, (GLenum mode), (mode))
+PASS_V(glBlendEquationSeparate, (GLenum rgb, GLenum alpha), (rgb, alpha))
+
+// 桌面 GL 用 double，GLES 只有 f 版本，降精度转发（MC 的深度范围只有 0/1 与 1/1 两种）
+GLAPI void glClearDepth(double depth) {
+    using Fn = void (*)(GLfloat);
+    static Fn f = get<Fn>("glClearDepthf");
+    if (f) f(static_cast<GLfloat>(depth));
+}
+GLAPI void glDepthRange(double nearVal, double farVal) {
+    using Fn = void (*)(GLfloat, GLfloat);
+    static Fn f = get<Fn>("glDepthRangef");
+    if (f) f(static_cast<GLfloat>(nearVal), static_cast<GLfloat>(farVal));
+}
+
+// ---- 纹理 ----
+PASS_V(glTexParameterf, (GLenum t, GLenum p, GLfloat v), (t, p, v))
+PASS_V(glTexParameterfv, (GLenum t, GLenum p, const GLfloat* v), (t, p, v))
+PASS_V(glTexParameteriv, (GLenum t, GLenum p, const GLint* v), (t, p, v))
+PASS_V(glGetTexParameteriv, (GLenum t, GLenum p, GLint* v), (t, p, v))
+PASS_V(glTexStorage2D, (GLenum t, GLsizei lv, GLenum fmt, GLsizei w, GLsizei h), (t, lv, fmt, w, h))
+PASS_V(glCopyTexSubImage2D, (GLenum t, GLint lv, GLint xo, GLint yo, GLint x, GLint y, GLsizei w, GLsizei h), (t, lv, xo, yo, x, y, w, h))
+PASS_V(glTexImage3D, (GLenum t, GLint lv, GLint ifmt, GLsizei w, GLsizei h, GLsizei d, GLint b, GLenum fmt, GLenum type, const void* px), (t, lv, ifmt, w, h, d, b, fmt, type, px))
+PASS_V(glTexSubImage3D, (GLenum t, GLint lv, GLint xo, GLint yo, GLint zo, GLsizei w, GLsizei h, GLsizei d, GLenum fmt, GLenum type, const void* px), (t, lv, xo, yo, zo, w, h, d, fmt, type, px))
+PASS_V(glGetTexLevelParameteriv, (GLenum t, GLint lv, GLenum p, GLint* v), (t, lv, p, v))
+
+// GLES 没有 glGetTexImage（只能靠 glReadPixels 模拟，属 P2）。这里先给空实现并打一次日志。
+GLAPI void glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void* pixels) {
+    static bool warned = false;
+    if (!warned) { warned = true; LOGE("glGetTexImage 在 GLES 上没有对应实现（P2 用 glReadPixels 模拟）"); }
+    (void) target; (void) level; (void) format; (void) type; (void) pixels;
+}
+
+// ---- 缓冲区 ----
+PASS_R(void*, nullptr, glMapBufferRange, (GLenum t, GLintptr off, GLsizeiptr len, GLbitfield acc), (t, off, len, acc))
+PASS_R(void*, nullptr, glMapBuffer, (GLenum t, GLenum acc), (t, acc))
+PASS_R(GLboolean, GL_FALSE, glUnmapBuffer, (GLenum t), (t))
+PASS_V(glFlushMappedBufferRange, (GLenum t, GLintptr off, GLsizeiptr len), (t, off, len))
+PASS_V(glCopyBufferSubData, (GLenum r, GLenum w, GLintptr ro, GLintptr wo, GLsizeiptr n), (r, w, ro, wo, n))
+PASS_V(glGetBufferParameteriv, (GLenum t, GLenum p, GLint* v), (t, p, v))
+PASS_V(glBindBufferBase, (GLenum t, GLuint idx, GLuint buf), (t, idx, buf))
+
+// ---- 顶点 / 绘制 ----
+PASS_V(glVertexAttribDivisor, (GLuint i, GLuint d), (i, d))
+PASS_V(glVertexAttribIPointer, (GLuint i, GLint size, GLenum type, GLsizei stride, const void* ptr), (i, size, type, stride, ptr))
+PASS_V(glVertexAttrib4f, (GLuint i, GLfloat x, GLfloat y, GLfloat z, GLfloat w), (i, x, y, z, w))
+PASS_V(glDrawArraysInstanced, (GLenum m, GLint first, GLsizei count, GLsizei n), (m, first, count, n))
+PASS_V(glDrawElementsInstanced, (GLenum m, GLsizei count, GLenum type, const void* idx, GLsizei n), (m, count, type, idx, n))
+PASS_V(glDrawRangeElements, (GLenum m, GLuint s, GLuint e, GLsizei count, GLenum type, const void* idx), (m, s, e, count, type, idx))
+PASS_V(glDrawElementsBaseVertex, (GLenum m, GLsizei count, GLenum type, const void* idx, GLint base), (m, count, type, idx, base))
+PASS_V(glPrimitiveRestartIndex, (GLuint idx), (idx))
+PASS_V(glGetVertexAttribiv, (GLuint i, GLenum p, GLint* v), (i, p, v))
+
+// GLES 没有 MultiDraw（GL 3.3 才有）。真用到时要在循环里展开，属 P2。
+GLAPI void glMultiDrawElements(GLenum mode, const GLsizei* counts, GLenum type, const void* const* indices, GLsizei n) {
+    static bool warned = false;
+    if (!warned) { warned = true; LOGE("glMultiDrawElements 未实现（P2）"); }
+    (void) mode; (void) counts; (void) type; (void) indices; (void) n;
+}
+GLAPI void glMultiDrawArrays(GLenum mode, const GLint* first, const GLsizei* count, GLsizei n) {
+    static bool warned = false;
+    if (!warned) { warned = true; LOGE("glMultiDrawArrays 未实现（P2）"); }
+    (void) mode; (void) first; (void) count; (void) n;
+}
+
+// ---- Shader / uniform ----
+PASS_V(glUniform1i, (GLint l, GLint v0), (l, v0))
+PASS_V(glUniform2i, (GLint l, GLint v0, GLint v1), (l, v0, v1))
+PASS_V(glUniform1f, (GLint l, GLfloat v0), (l, v0))
+PASS_V(glUniform2f, (GLint l, GLfloat v0, GLfloat v1), (l, v0, v1))
+PASS_V(glUniform3f, (GLint l, GLfloat v0, GLfloat v1, GLfloat v2), (l, v0, v1, v2))
+PASS_V(glUniform4f, (GLint l, GLfloat v0, GLfloat v1, GLfloat v2, GLfloat v3), (l, v0, v1, v2, v3))
+PASS_V(glUniform1iv, (GLint l, GLsizei n, const GLint* v), (l, n, v))
+PASS_V(glUniform2iv, (GLint l, GLsizei n, const GLint* v), (l, n, v))
+PASS_V(glUniform3iv, (GLint l, GLsizei n, const GLint* v), (l, n, v))
+PASS_V(glUniform4iv, (GLint l, GLsizei n, const GLint* v), (l, n, v))
+PASS_V(glUniform1fv, (GLint l, GLsizei n, const GLfloat* v), (l, n, v))
+PASS_V(glUniform2fv, (GLint l, GLsizei n, const GLfloat* v), (l, n, v))
+PASS_V(glUniform3fv, (GLint l, GLsizei n, const GLfloat* v), (l, n, v))
+PASS_V(glUniform4fv, (GLint l, GLsizei n, const GLfloat* v), (l, n, v))
+PASS_V(glUniformMatrix2fv, (GLint l, GLsizei n, GLboolean t, const GLfloat* v), (l, n, t, v))
+PASS_V(glUniformMatrix3fv, (GLint l, GLsizei n, GLboolean t, const GLfloat* v), (l, n, t, v))
+PASS_V(glUniformMatrix4fv, (GLint l, GLsizei n, GLboolean t, const GLfloat* v), (l, n, t, v))
+PASS_V(glValidateProgram, (GLuint p), (p))
+PASS_R(GLuint, 0, glGetUniformBlockIndex, (GLuint p, const char* name), (p, name))
+PASS_V(glUniformBlockBinding, (GLuint p, GLuint idx, GLuint binding), (p, idx, binding))
+
+// 桌面 GL 的 glBindFragDataLocation 在 GLES 上没有（GLES 用 layout(location=N)）。
+// MC 走 GL 3.3 时用的是 layout 版本，这里给空实现避免崩溃。
+GLAPI void glBindFragDataLocation(GLuint program, GLuint color, const char* name) {
+    (void) program; (void) color; (void) name;
+}
+
+// ---- FBO / RBO ----
+PASS_V(glGenFramebuffers, (GLsizei n, GLuint* ids), (n, ids))
+PASS_V(glBindFramebuffer, (GLenum t, GLuint fb), (t, fb))
+PASS_V(glFramebufferTexture2D, (GLenum t, GLenum a, GLenum tt, GLuint tex, GLint lv), (t, a, tt, tex, lv))
+PASS_R(GLenum, 0, glCheckFramebufferStatus, (GLenum t), (t))
+PASS_V(glDeleteFramebuffers, (GLsizei n, const GLuint* ids), (n, ids))
+PASS_V(glBlitFramebuffer, (GLint x0, GLint y0, GLint x1, GLint y1, GLint x2, GLint y2, GLint x3, GLint y3, GLbitfield mask, GLenum filter), (x0, y0, x1, y1, x2, y2, x3, y3, mask, filter))
+PASS_V(glGenRenderbuffers, (GLsizei n, GLuint* ids), (n, ids))
+PASS_V(glBindRenderbuffer, (GLenum t, GLuint rb), (t, rb))
+PASS_V(glRenderbufferStorage, (GLenum t, GLenum fmt, GLsizei w, GLsizei h), (t, fmt, w, h))
+PASS_V(glRenderbufferStorageMultisample, (GLenum t, GLsizei samples, GLenum fmt, GLsizei w, GLsizei h), (t, samples, fmt, w, h))
+PASS_V(glFramebufferRenderbuffer, (GLenum t, GLenum a, GLenum rt, GLuint rb), (t, a, rt, rb))
+PASS_V(glDeleteRenderbuffers, (GLsizei n, const GLuint* ids), (n, ids))
+PASS_V(glDrawBuffers, (GLsizei n, const GLenum* bufs), (n, bufs))
+PASS_V(glReadBuffer, (GLenum m), (m))
+
+// ---- Sampler（GL 3.3 引入，GLES 3.0 有对应）----
+PASS_V(glGenSamplers, (GLsizei n, GLuint* s), (n, s))
+PASS_V(glDeleteSamplers, (GLsizei n, const GLuint* s), (n, s))
+PASS_V(glBindSampler, (GLuint unit, GLuint s), (unit, s))
+PASS_V(glSamplerParameteri, (GLuint s, GLenum p, GLint v), (s, p, v))
+PASS_V(glSamplerParameterf, (GLuint s, GLenum p, GLfloat v), (s, p, v))
+PASS_R(GLboolean, GL_FALSE, glIsSampler, (GLuint s), (s))
+
+// ---- 查询 / 同步 ----
+PASS_V(glGenQueries, (GLsizei n, GLuint* ids), (n, ids))
+PASS_V(glDeleteQueries, (GLsizei n, const GLuint* ids), (n, ids))
+PASS_V(glBeginQuery, (GLenum t, GLuint id), (t, id))
+PASS_V(glEndQuery, (GLenum t), (t))
+PASS_V(glGetQueryObjectuiv, (GLuint id, GLenum p, GLuint* v), (id, p, v))
+PASS_V(glGetQueryiv, (GLenum t, GLenum p, GLint* v), (t, p, v))
+// glFenceSync / glClientWaitSync / glDeleteSync 由系统 GLES 库提供（GLES 3.0 起），
+// 这里不再转发：GLES 头已经声明它们，重复定义会签名冲突。
+
+// glGetQueryObjecti64v / glQueryCounter 是 GL 3.3 的 64 位查询，GLES 3.2 没有。
+GLAPI void glGetQueryObjecti64v(GLuint id, GLenum p, GLint64* v) {
+    static bool warned = false;
+    if (!warned) { warned = true; LOGE("glGetQueryObjecti64v 未实现（GLES 无 64 位查询）"); }
+    (void) id; (void) p; (void) v;
+}
+GLAPI void glQueryCounter(GLuint id, GLenum target) {
+    static bool warned = false;
+    if (!warned) { warned = true; LOGE("glQueryCounter 未实现（GLES 无 64 位查询）"); }
+    (void) id; (void) target;
+}
+
+// ---- 杂项查询 ----
+PASS_R(const GLubyte*, nullptr, glGetStringi, (GLenum n, GLuint i), (n, i))
+PASS_V(glGetIntegeri_v, (GLenum t, GLuint i, GLint* v), (t, i, v))
+PASS_R(GLboolean, GL_FALSE, glIsTexture, (GLuint t), (t))
+PASS_R(GLboolean, GL_FALSE, glIsBuffer, (GLuint b), (b))
+PASS_R(GLboolean, GL_FALSE, glIsFramebuffer, (GLuint fb), (fb))
+PASS_R(GLboolean, GL_FALSE, glIsProgram, (GLuint p), (p))
+
+#undef PASS_V
+#undef PASS_R
+
 // ---- 直通层自己的入口 --------------------------------------------------------
 
 // 让 FCL/Pojav 侧可以查询这是直通层而不是 GL4ES（不依赖脆弱的字符串比较）
