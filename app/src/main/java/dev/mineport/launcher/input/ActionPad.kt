@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -30,10 +31,26 @@ data class ActionSlot(
     /**
      * 归一化位置（相对轮盘半径，-1..1）。`NaN` = 还没摆过，用默认环形位置。
      *
-     * 存归一化而不是像素：换手机、转屏、改轮盘大小都不用迁移（豆包 §21.9 的建议）。
+     * 这是**旧字段**，只在「按键还挂在轮盘上」时使用；新布局用 [permilleX]/[permilleY]
+     * （屏幕千分比，0–1000，参照 FCL 的 BaseInfoData）。
      */
     val nx: Float = Float.NaN,
     val ny: Float = Float.NaN,
+    /**
+     * 屏幕千分比位置（0–1000，即 x = permilleX/1000 * 屏宽）。
+     *
+     * 借鉴 FCL 的做法：位置相对**屏幕**而不是轮盘，这样按键能拖到屏幕任意角落，
+     * 不再被 220dp 的轮盘容器限制。`-1` = 还没摆过（用旧 nx/ny 或环形默认）。
+     */
+    val permilleX: Int = -1,
+    val permilleY: Int = -1,
+    /**
+     * 按键直径千分比（0–1000，相对屏幕短边）。`0` = 用默认 [DEFAULT_SIZE_PERMILLE]。
+     *
+     * FCL 的 sizeType 有 PERCENTAGE / ABSOLUTE 两种，我们只做百分比：横屏下屏幕尺寸
+     * 差异不大，绝对 dp 反而在平板上显得过小。
+     */
+    val sizePermille: Int = 0,
 )
 
 /**
@@ -65,6 +82,17 @@ class ActionPad(
 
     /** 槽位绑定变化回调：宿主持久化 action-pad.json 用。 */
     var onBindingsChange: ((List<ActionSlot>) -> Unit)? = null
+
+    /**
+     * 环形半径（px）。0 = 用屏幕短边的 [RING_SCREEN_RATIO]。
+     *
+     * 宿主按个性化页的「轮盘大小」（200/220/260dp）换算后传进来——改的是**展开范围**，
+     * 不是单个按键的大小（那是 [defaultButtonPx]）。
+     */
+    var ringRadiusPx: Float = 0f
+
+    /** 单个按键直径（px）。0 = 用屏幕短边的 [DEFAULT_SIZE_PERMILLE]。 */
+    var defaultButtonPx: Float = 0f
 
     /** 编辑态当前选中的槽位（-1 表示还没点过）。 */
     var editSlot by mutableStateOf(-1)
@@ -210,6 +238,91 @@ class ActionPad(
         val rad = Math.toRadians(index * step - 90.0)
         val r = radius * RING_RATIO
         return (cx + cos(rad).toFloat() * r) to (cy + sin(rad).toFloat() * r)
+    }
+
+    /** 按键直径（px），按屏幕短边换算；没设过就用默认值。 */
+    fun slotSizePx(screenW: Int, screenH: Int, index: Int): Float {
+        val slot = slots.getOrNull(index) ?: return 0f
+        if (slot.sizePermille > 0) {
+            return minOf(screenW, screenH) * slot.sizePermille / 1000f
+        }
+        if (defaultButtonPx > 0f) return defaultButtonPx
+        return minOf(screenW, screenH) * DEFAULT_SIZE_PERMILLE / 1000f
+    }
+
+    /**
+     * 某个槽位在**屏幕**上的圆心（px）。优先级：千分比 > 旧归一化 > 环形默认。
+     *
+     * 环形默认以屏幕中心为圆心、短边的 [RING_SCREEN_RATIO] 为半径——这样没摆过的
+     * 老布局在新引擎下仍然落在右半屏中间，跟原来轮盘位置基本一致。
+     */
+    fun slotCenterOnScreen(
+        screenW: Int,
+        screenH: Int,
+        centerX: Float,
+        centerY: Float,
+        index: Int,
+    ): Pair<Float, Float> {
+        val slot = slots.getOrNull(index) ?: return centerX to centerY
+        if (slot.permilleX >= 0 && slot.permilleY >= 0) {
+            return (screenW * slot.permilleX / 1000f) to (screenH * slot.permilleY / 1000f)
+        }
+        val ringR = if (ringRadiusPx > 0f) ringRadiusPx else minOf(screenW, screenH) * RING_SCREEN_RATIO
+        if (!slot.nx.isNaN() && !slot.ny.isNaN()) {
+            return (centerX + slot.nx * ringR) to (centerY + slot.ny * ringR)
+        }
+        val step = 360.0 / slots.size
+        val rad = Math.toRadians(index * step - 90.0)
+        return (centerX + (cos(rad) * ringR).toFloat()) to (centerY + (sin(rad) * ringR).toFloat())
+    }
+
+    /** 屏幕坐标下按「按钮圆心 + 半径」命中。 */
+    fun hitOnScreen(
+        screenW: Int,
+        screenH: Int,
+        centerX: Float,
+        centerY: Float,
+        x: Float,
+        y: Float,
+        lastIndex: Int = -1,
+    ): Int {
+        if (lastIndex in slots.indices) {
+            val (sx, sy) = slotCenterOnScreen(screenW, screenH, centerX, centerY, lastIndex)
+            val r = slotSizePx(screenW, screenH, lastIndex) * 0.62f
+            if (hypot(x - sx, y - sy) <= r) return lastIndex
+        }
+        var best = -1
+        var bestDist = Float.MAX_VALUE
+        slots.indices.forEach { i ->
+            val (sx, sy) = slotCenterOnScreen(screenW, screenH, centerX, centerY, i)
+            val r = slotSizePx(screenW, screenH, i) * 0.55f
+            val d = hypot(x - sx, y - sy)
+            if (d <= r && d < bestDist) {
+                bestDist = d
+                best = i
+            }
+        }
+        return best
+    }
+
+    /** 拖动到屏幕千分比位置（编辑态用）。 */
+    fun dragSlotToScreen(index: Int, screenW: Int, screenH: Int, x: Float, y: Float) {
+        if (index !in slots.indices) return
+        val px = (x / screenW * 1000f).roundToInt().coerceIn(0, 1000)
+        val py = (y / screenH * 1000f).roundToInt().coerceIn(0, 1000)
+        val next = slots.toMutableList()
+        next[index] = next[index].copy(permilleX = px, permilleY = py)
+        slots = next
+        markTouch()
+    }
+
+    /** 调整按键大小（千分比）。 */
+    fun resizeSlot(index: Int, sizePermille: Int) {
+        if (index !in slots.indices) return
+        val next = slots.toMutableList()
+        next[index] = next[index].copy(sizePermille = sizePermille.coerceIn(MIN_SIZE_PERMILLE, MAX_SIZE_PERMILLE))
+        slots = next
+        markTouch()
     }
 
     /** 拖动一个槽位到归一化位置（编辑态用）。范围夹在 ±1，避免拖到屏幕外找不回来。 */
@@ -358,6 +471,15 @@ class ActionPad(
 
         /** 单个按钮的命中半径比例（相对轮盘半径）。 */
         const val BUTTON_RATIO = 0.26f
+
+        /** 默认环形布局在**屏幕**上的半径比例（相对短边）。 */
+        const val RING_SCREEN_RATIO = 0.155f
+
+        /** 按键默认直径（千分比，相对屏幕短边）：约 30% 短边，720 短边时 216px ≈ 66dp。 */
+        const val DEFAULT_SIZE_PERMILLE = 300
+
+        const val MIN_SIZE_PERMILLE = 150
+        const val MAX_SIZE_PERMILLE = 600
 
         /** 默认 8 槽：跳跃 / 使用 / 攻击 / 丢弃 / 潜行 / 副手 / 视角切换 / 菜单。 */
         fun defaultSlots(): List<ActionSlot> = listOf(

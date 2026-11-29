@@ -109,9 +109,12 @@ must('touch.log 可读路径', host, /filesDir,\s*"touch\.log"/, 'trace 写 file
 
 // ── UX-21 局内按键：收起/展开、死区、鼠标键通道 ────────────────────────────
 const pad = read('app/src/main/java/dev/mineport/launcher/input/ActionPad.kt');
+// 全屏 overlay 重构后：收起/展开由 ActionOverlay 内部按 pad.expanded 分支画，
+// GameActivity 只负责把圆心喂进去，不再自己切两个组件。
 add('UX-21 收起画小球 / 展开画轮盘',
-  /if \(actionPad\.expanded\)[\s\S]{0,200}?ActionWheel\(/.test(codeOnly(activity))
-  && /ActionPadOverlay\(/.test(codeOnly(activity)),
+  /ActionOverlay\([\s\S]{0,160}?pad = actionPad/.test(codeOnly(activity))
+  && /if \(!pad\.expanded\)[\s\S]{0,600}?drawCircle\(Color\(0xCC1E5EFF\)/.test(
+    codeOnly(read('app/src/main/java/dev/mineport/launcher/input/ActionOverlay.kt'))),
   'GameActivity 按 actionPad.expanded 在 ActionWheel / ActionPadOverlay 间切换');
 add('UX-21 收起态小球命中 56dp',
   /ballHitPx[\s\S]{0,60}?28f \* density/.test(codeOnly(host)),
@@ -198,9 +201,9 @@ add('UX-21 小球拖动独立 owner', /const val OWNER_BALL = 4/.test(codeOnly(h
   '收起态按住小球走 OWNER_BALL，不直接展开，才能区分点/拖/长按');
 add('UX-21 起拖阈值大于长按容差', /dragSlopPx: Float get\(\) = 16f \* density/.test(codeOnly(host)),
   '16dp > 12dp：轻微手抖仍算点击，不会一碰就变拖动');
-add('UX-21 拖动只改 translation', /translationX = x - \(w\.left \+ w\.width \/ 2f\)/.test(codeOnly(host)),
-  '拖动时只动 translationX/Y，不逐帧 requestLayout');
-add('UX-21 松手吸附左右边', /if \(ballDragX < width \/ 2f\) left else right/.test(codeOnly(host)),
+add('UX-21 拖动只改圆心', /padCenterX = x[\s\S]{0,80}?padCenterY = y/.test(codeOnly(host)),
+  '全屏 overlay 按圆心画，拖动时不碰 LayoutParams 才不会掉帧');
+add('UX-21 松手吸附左右边', /if \(ballDragX < width \/ 2f\) inset else width - inset/.test(codeOnly(host)),
   '离哪边近吸哪边，竖向位置保留');
 add('UX-21 吸附落盘归一化', /onPadMoved\?\.invoke\(normX, normY\)/.test(codeOnly(host))
   && /host\.onPadMoved = \{ nx, ny ->/.test(codeOnly(activity)),

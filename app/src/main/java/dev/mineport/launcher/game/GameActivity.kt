@@ -21,7 +21,7 @@ import dev.mineport.launcher.data.GameInstance
 import dev.mineport.launcher.input.ActionPad
 import dev.mineport.launcher.input.ActionSlot
 import dev.mineport.launcher.input.ActionType
-import dev.mineport.launcher.input.ActionWheel
+import dev.mineport.launcher.input.ActionOverlay
 import dev.mineport.launcher.input.PadMode
 import dev.mineport.launcher.input.PadPrefs
 import dev.mineport.launcher.jvm.JvmLaunchSpec
@@ -35,7 +35,6 @@ import dev.mineport.launcher.performance.PerfSampler
 import dev.mineport.launcher.performance.PerfTier
 import dev.mineport.launcher.render.ShaderOutcome
 import dev.mineport.launcher.render.ShaderPolicy
-import dev.mineport.launcher.ui.game.ActionPadOverlay
 import dev.mineport.launcher.ui.game.BindPickerDialog
 import dev.mineport.launcher.ui.theme.MineportTheme
 import kotlinx.coroutines.CoroutineScope
@@ -255,28 +254,21 @@ class GameActivity : ComponentActivity() {
         var pickSlot by mutableStateOf(-1)
         host.onSlotEdit = { index -> pickSlot = index }
 
-        // 左下角动作轮盘：纯展示层，触摸命中由 host 按 pointer 手动判定（见 GameHostLayout），
-        // 这样「一根手指转视角、另一根手指按轮盘」能同时成立。
-        // 展开画 8 槽轮盘、收起画 48dp 小球——两者共用一个外框（默认 220dp，可在个性化页调
-        // 200/220/260），外框不随状态移动，所以 host 的圆心计算（wheelView 的 left/top/width）
-        // 在两种状态下都成立。
+        // 动作按键层：**全屏** ComposeView，纯展示不消费触摸。触摸命中由 host 按 pointer
+        // 手动判定（见 GameHostLayout），这样「一指转视角、一指按按键」能同时成立。
+        // 借鉴 FCL 之后按键位置改存屏幕千分比，一个 220dp 的容器装不下「拖到屏幕角落」，
+        // 所以这里铺满全屏；收起态的小球也画在里面，圆心由 host 算好回调过来。
         val density = resources.displayMetrics.density
-        val wheelSize = (prefs.actionPadSizeDp * density).toInt()
+        val padCenter = mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
         val wheel = ComposeView(this).apply {
             setContent {
                 MineportTheme {
-                    if (actionPad.expanded) {
-                        ActionWheel(
-                            active = wheelActive,
-                            actions = actionPad.slots,
-                            editing = actionPad.mode == PadMode.EDIT,
-                            editSlot = actionPad.editSlot,
-                        )
-                    } else {
-                        ActionPadOverlay(
+                    val c = padCenter.value
+                    if (c != androidx.compose.ui.geometry.Offset.Zero) {
+                        ActionOverlay(
                             pad = actionPad,
-                            centerX = wheelSize / 2f,
-                            centerY = wheelSize / 2f,
+                            ballX = c.x,
+                            ballY = c.y,
                         )
                     }
                     if (pickSlot in actionPad.slots.indices) {
@@ -300,15 +292,21 @@ class GameActivity : ComponentActivity() {
         host.addView(
             wheel,
             FrameLayout.LayoutParams(
-                wheelSize,
-                wheelSize,
-                android.view.Gravity.TOP or android.view.Gravity.START,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
             ),
         )
         host.wheelView = wheel
-        // 轮盘/小球整体透明度也跟 Prefs 走（和摇杆各自独立）。
+        // 按键层整体透明度跟 Prefs 走（和摇杆各自独立）。
         wheel.alpha = prefs.actionPadAlpha
-        // 位置存归一化坐标（默认左下角）；真正摆放由 host 在 onSizeChanged 里按可用区域算，
+        host.onPadCenterChanged = { x, y ->
+            padCenter.value = androidx.compose.ui.geometry.Offset(x, y)
+        }
+        // 个性化页的「轮盘大小」控制展开范围（环形半径），单个按键直径固定 66dp；
+        // 编辑态拖过位置的按键各自带 sizePermille，会覆盖这个默认值。
+        actionPad.ringRadiusPx = prefs.actionPadSizeDp * density * 0.5f
+        actionPad.defaultButtonPx = 66f * density
+        // 位置存归一化坐标（默认左下角）；圆心由 host 在 onSizeChanged 里按可用区域算，
         // 换分辨率/旋转/分屏都不会跑到屏幕外。
         host.setPadPosition(prefs.actionPadBallX, prefs.actionPadBallY)
         // 收起态把小球拖到边上松手 -> 吸附左右边并写回 Prefs，下次进游戏还在那儿。

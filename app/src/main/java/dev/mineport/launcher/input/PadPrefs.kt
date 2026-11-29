@@ -103,6 +103,10 @@ class PadPrefs(context: Context) {
                         // 没摆过位置的存档没有这两个字段：给 NaN，绘制与命中去算默认环形。
                         nx = if (obj.has("nx")) obj.optDouble("nx", Double.NaN).toFloat() else Float.NaN,
                         ny = if (obj.has("ny")) obj.optDouble("ny", Double.NaN).toFloat() else Float.NaN,
+                        // 屏幕千分比（FCL 式自由布局）：缺字段就是 -1，渲染层退回旧坐标。
+                        permilleX = obj.optInt("px", -1),
+                        permilleY = obj.optInt("py", -1),
+                        sizePermille = obj.optInt("size", 0),
                     )
                 )
             }
@@ -128,6 +132,11 @@ class PadPrefs(context: Context) {
                             put("nx", slot.nx.toDouble())
                             put("ny", slot.ny.toDouble())
                         }
+                        if (slot.permilleX >= 0 && slot.permilleY >= 0) {
+                            put("px", slot.permilleX)
+                            put("py", slot.permilleY)
+                        }
+                        if (slot.sizePermille > 0) put("size", slot.sizePermille)
                     }
                 )
             }

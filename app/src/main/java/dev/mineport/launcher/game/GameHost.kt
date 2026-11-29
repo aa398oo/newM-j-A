@@ -105,6 +105,21 @@ class GameHostLayout @JvmOverloads constructor(
     var padNormY = 1f
         private set
 
+    /**
+     * 轮盘圆心（= 收起态小球圆心）的**屏幕坐标**，px。
+     *
+     * 借鉴 FCL 之后按键位置改存屏幕千分比，轮盘不再是「一个 220dp 的容器」，
+     * 而是一个「圆心 + 半径」的几何概念；绘制层 [dev.mineport.launcher.input.ActionOverlay]
+     * 需要这个坐标才能把 8 个键画在正确位置。
+     */
+    var padCenterX = 0f
+        private set
+    var padCenterY = 0f
+        private set
+
+    /** 圆心变化回调（拖动小球时每帧触发，宿主用它刷新 overlay）。 */
+    var onPadCenterChanged: ((Float, Float) -> Unit)? = null
+
     private val editLongPress = Runnable {
         val pad = actionPad
         if (ballPressId >= 0 && pad != null && pad.mode != PadMode.EDIT) {
@@ -151,11 +166,11 @@ class GameHostLayout @JvmOverloads constructor(
                             if (ballDragging) {
                                 ballDragX = x
                                 ballDragY = y
-                                // 只动 translation，不 requestLayout：拖动时每帧改 margin 会掉帧。
-                                wheelView?.let { w ->
-                                    w.translationX = x - (w.left + w.width / 2f)
-                                    w.translationY = y - (w.top + w.height / 2f)
-                                }
+                                // 直接移圆心：全屏 overlay 按圆心画球，不走 LayoutParams，
+                                // 拖动时没有 requestLayout，也就没有掉帧。
+                                padCenterX = x
+                                padCenterY = y
+                                onPadCenterChanged?.invoke(x, y)
                             }
                         }
                         OWNER_WHEEL -> {
@@ -221,7 +236,7 @@ class GameHostLayout @JvmOverloads constructor(
                 // 每根手指按自己的 owner 收尾（松槽位/松摇杆），再统一复位 FCL 输入态。
                 disarmBallLongPress()
                 ballDragging = false
-                wheelView?.let { it.translationX = 0f; it.translationY = 0f }
+                applyPadPosition()
                 for (i in 0 until ev.pointerCount) endPointer(ev.getPointerId(i))
                 wheelIndex.clear()
                 owners.clear()
@@ -261,7 +276,7 @@ class GameHostLayout @JvmOverloads constructor(
                 editPressId = id
                 editPressX = x
                 editPressY = y
-                editPressSlot = pad.hitButton(geo.cx, geo.cy, geo.r, x, y)
+                editPressSlot = pad.hitOnScreen(width, height, geo.cx, geo.cy, x, y)
                 editDragging = false
             }
             owners.put(id, OWNER_EDIT)
@@ -291,7 +306,7 @@ class GameHostLayout @JvmOverloads constructor(
         }
         if (dist > geo.r * ActionPad.OUTER_RATIO) return false
         pad.markTouch()
-        val idx = pad.hitButton(geo.cx, geo.cy, geo.r, x, y)
+        val idx = pad.hitOnScreen(width, height, geo.cx, geo.cy, x, y)
         owners.put(id, OWNER_WHEEL)
         wheelIndex.put(id, idx)
         if (idx >= 0) slotAt(idx)?.let { onWheelAction?.invoke(it, true) }
@@ -334,10 +349,8 @@ class GameHostLayout @JvmOverloads constructor(
     /** 手势作废：把拖动时的临时位移抹掉，回到上一次落位。 */
     private fun clearBallDrag() {
         ballDragging = false
-        wheelView?.let {
-            it.translationX = 0f
-            it.translationY = 0f
-        }
+        // 手势作废：圆心回到上一次落位（按归一化坐标重算），不是停在拖到一半的地方。
+        applyPadPosition()
     }
 
     /**
@@ -354,18 +367,11 @@ class GameHostLayout @JvmOverloads constructor(
         }
         if (ballDragging) {
             ballDragging = false
-            val halfW = w.width / 2f
-            val halfH = w.height / 2f
             val inset = PAD_INSET_DP * density
-            val left = inset + halfW
-            val right = width - inset - halfW
-            val targetX = if (ballDragX < width / 2f) left else right
-            val targetY = ballDragY.coerceIn(halfH + inset, height - halfH - inset)
-            val rangeY = (height - 2f * inset - w.height).coerceAtLeast(1f)
-            val normX = if (targetX <= left + 1f) 0f else 1f
-            val normY = ((targetY - halfH - inset) / rangeY).coerceIn(0f, 1f)
-            w.translationX = 0f
-            w.translationY = 0f
+            val targetX = if (ballDragX < width / 2f) inset else width - inset
+            val targetY = ballDragY.coerceIn(inset, height - inset)
+            val normX = if (targetX <= inset + 1f) 0f else 1f
+            val normY = ((targetY - inset) / (height - 2f * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
             setPadPosition(normX, normY)
             onPadMoved?.invoke(normX, normY)
             trace("ball: settle x=" + normX + " y=" + normY)
@@ -382,23 +388,16 @@ class GameHostLayout @JvmOverloads constructor(
         wheelIndex.delete(id)
     }
 
-    /** 轮盘圆心的屏幕坐标与可视半径；wheelView 还没测量出来时返回 null。 */
+    /** 轮盘圆心的屏幕坐标与可视半径；还没布局完成时返回 null。 */
     private fun wheelGeometry(): WheelGeo? {
-        val w = wheelView ?: return null
-        if (w.width == 0 || w.height == 0) return null
-        return WheelGeo(
-            w.left + w.width / 2f,
-            w.top + w.height / 2f,
-            minOf(w.width, w.height) * WHEEL_RADIUS_RATIO
-        )
+        if (width == 0 || height == 0) return null
+        return WheelGeo(padCenterX, padCenterY, minOf(width, height) * WHEEL_RADIUS_RATIO)
     }
 
     /** 触摸点是否落在轮盘环带内（含中心死区，用于把「按在轮盘上」判给轮盘）。 */
     private fun inWheelCircle(x: Float, y: Float): Boolean {
         val geo = wheelGeometry() ?: return false
-        if (hypot(x - geo.cx, y - geo.cy) > geo.r * ActionPad.OUTER_RATIO) return false
-        val w = wheelView ?: return false
-        return x >= w.left && x <= w.right && y >= w.top && y <= w.bottom
+        return hypot(x - geo.cx, y - geo.cy) <= geo.r * ActionPad.OUTER_RATIO
     }
 
     /**
@@ -413,7 +412,7 @@ class GameHostLayout @JvmOverloads constructor(
         if (pad != null) {
             if (!pad.expanded) return -1
             val last = if (id >= 0) wheelIndex.get(id, -1) else -1
-            return pad.hitButton(geo.cx, geo.cy, geo.r, x, y, last)
+            return pad.hitOnScreen(width, height, geo.cx, geo.cy, x, y, last)
         }
         if (!inWheelCircle(x, y)) return -1
         val dx = x - geo.cx
@@ -441,20 +440,11 @@ class GameHostLayout @JvmOverloads constructor(
     }
 
     private fun applyPadPosition() {
-        val w = wheelView ?: return
         if (width == 0 || height == 0) return
-        val lp = w.layoutParams as? FrameLayout.LayoutParams ?: return
-        // 还没测量时（首次布局前）用 LayoutParams 里的尺寸，它等于测量后的值。
-        val ww = if (w.width > 0) w.width else lp.width
-        val wh = if (w.height > 0) w.height else lp.height
-        if (ww <= 0 || wh <= 0) return
-        val inset = (PAD_INSET_DP * density).toInt()
-        val availX = (width - ww - 2 * inset).coerceAtLeast(0)
-        val availY = (height - wh - 2 * inset).coerceAtLeast(0)
-        lp.gravity = Gravity.TOP or Gravity.START
-        lp.leftMargin = inset + (availX * padNormX).toInt()
-        lp.topMargin = inset + (availY * padNormY).toInt()
-        w.layoutParams = lp
+        val inset = PAD_INSET_DP * density
+        padCenterX = inset + padNormX * (width - 2f * inset)
+        padCenterY = inset + padNormY * (height - 2f * inset)
+        onPadCenterChanged?.invoke(padCenterX, padCenterY)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
