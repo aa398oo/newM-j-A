@@ -63,6 +63,12 @@ object NativeRenderer {
     @JvmStatic
     external fun nativeResetInputState()
 
+    /** 最近一秒的交换缓冲次数；0 表示还没统计到（或 eglSwapBuffers 没被拦截）。 */
+    external fun nativeGetFps(): Int
+
+    /** 是否成功拦到 eglSwapBuffers。false 说明 FPS 数字不可信。 */
+    external fun nativeIsFpsCounting(): Boolean
+
     @JvmStatic
     external fun nativeDestroy()
 }

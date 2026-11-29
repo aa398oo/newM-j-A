@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.util.Log
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.graphics.Color
+import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -79,6 +82,9 @@ class GameActivity : ComponentActivity() {
     /** 启动阶段的提示层：解包 180MB 运行时 + 建 JVM 要几十秒，这段没有任何字会像卡死。 */
     private var splash: TextView? = null
 
+    /** 角落的 FPS 小字；null 表示还没挂上（或用户没开）。 */
+    private var fpsView: TextView? = null
+
     /**
      * 把失败原因直接画在屏幕上。
      *
@@ -86,6 +92,45 @@ class GameActivity : ComponentActivity() {
      * 用户只能以为「坏了」。这里用最简单的 TextView 覆盖层：不依赖 Compose，
      * 也不受 Surface/GL 线程影响。
      */
+    /**
+     * 右上角 FPS 小字。
+     *
+     * 数据来自 native 侧对 `eglSwapBuffers` 的符号拦截；拦截没成功时
+     * （加载顺序不对）显示「FPS 未统计」而不是假的 0——宁可说不知道。
+     */
+    private fun startFpsOverlay() {
+        if (fpsView != null) return
+        val tag = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            setBackgroundColor(0x99000000.toInt())
+            setPadding(16, 6, 16, 6)
+            text = "FPS …"
+        }
+        val lp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END
+        ).apply {
+            topMargin = 12
+            rightMargin = 12
+        }
+        (window.decorView as? FrameLayout)?.addView(tag, lp)
+        fpsView = tag
+        scope.launch {
+            while (isActive) {
+                val counting = NativeRenderer.nativeIsFpsCounting()
+                val fps = NativeRenderer.nativeGetFps()
+                tag.text = when {
+                    !counting -> "FPS 未统计"
+                    fps <= 0 -> "FPS …"
+                    else -> "FPS " + fps
+                }
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
+    }
+
     private fun showBanner(text: String) {
         runOnUiThread {
             hideSplash()
@@ -506,6 +551,7 @@ class GameActivity : ComponentActivity() {
                     hideSplash()
                 }
                 StartupTrace.mark(this, "jvm-ready:" + result.javaVersion)
+                startFpsOverlay()
                 // JVM 创建后 FCL 的窗口桥才在本进程里可用，补一次 Surface 挂载。
                 BridgeWindow.attach(glView?.holder?.surface)
                 // 尺寸不再用 displayMetrics 覆盖：Surface 的 surfaceChanged 已经在

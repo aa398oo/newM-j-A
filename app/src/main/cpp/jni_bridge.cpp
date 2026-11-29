@@ -3,6 +3,7 @@
 #include <android/log.h>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <EGL/egl.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/prctl.h>
@@ -1715,6 +1716,63 @@ Java_dev_mineport_launcher_game_NativeRenderer_nativeSendMouseButton(
         return;
     }
     g_criticalMouseButton(button, action == 0 ? 0 : 1, 0);
+}
+
+// ---- 帧率统计 -------------------------------------------------------------
+//
+// 做法是**符号拦截**而不是 inline hook：我们导出一个同名 `eglSwapBuffers`，
+// 本 .so 在 libEGL 之前进全局符号表，LWJGL 的 dlsym 会先命中这里，转发给
+// libEGL 的真函数，顺便数帧。好处是不用改系统库的 .text（那要 mprotect
+// 代码段，SELinux 下经常失败），坏处是只有本进程先加载本库时才生效——
+// 我们本来就 System.loadLibrary("fclandroid") 在启动最前面，满足条件。
+namespace {
+using PFN_eglSwapBuffers = EGLBoolean (*)(EGLDisplay, EGLSurface);
+PFN_eglSwapBuffers g_realSwap = nullptr;
+std::atomic<int> g_framesInWindow{0};
+std::atomic<int> g_fpsValue{0};
+std::atomic<int64_t> g_windowStartNs{0};
+std::atomic<bool> g_swapIntercepted{false};
+
+int64_t nowNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+
+extern "C" __attribute__((visibility("default")))
+EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+    if (g_realSwap == nullptr) {
+        g_realSwap = reinterpret_cast<PFN_eglSwapBuffers>(dlsym(RTLD_NEXT, "eglSwapBuffers"));
+        if (g_realSwap == nullptr) {
+            // 少数加载顺序下 RTLD_NEXT 找不到，退回全局查找。
+            g_realSwap = reinterpret_cast<PFN_eglSwapBuffers>(dlsym(RTLD_DEFAULT, "eglSwapBuffers"));
+        }
+        g_swapIntercepted.store(true);
+        LOGI("eglSwapBuffers 拦截成功，开始计数");
+    }
+    const int64_t start = g_windowStartNs.load();
+    if (start == 0) {
+        g_windowStartNs.store(nowNs());
+    } else {
+        const int64_t elapsed = nowNs() - start;
+        if (elapsed >= 1000000000LL) {
+            g_fpsValue.store((int) (g_framesInWindow.load() * 1000000000LL / elapsed));
+            g_framesInWindow.store(0);
+            g_windowStartNs.store(nowNs());
+        }
+    }
+    g_framesInWindow.fetch_add(1);
+    return g_realSwap ? g_realSwap(dpy, surface) : EGL_FALSE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_dev_mineport_launcher_game_NativeRenderer_nativeGetFps(JNIEnv*, jclass) {
+    return g_fpsValue.load();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_dev_mineport_launcher_game_NativeRenderer_nativeIsFpsCounting(JNIEnv*, jclass) {
+    return g_swapIntercepted.load() ? JNI_TRUE : JNI_FALSE;
 }
 
 /** 复位输入状态（CANCEL/系统手势后调用，避免按键停在按下态）。 */

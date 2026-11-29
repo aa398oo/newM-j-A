@@ -587,6 +587,12 @@ must('引导给两个出口', home, /OutlinedButton\(onClick = onImport\)/, '已
 must('自检看加载器库', instanceHealth, /loaderItem\(filesDir, instance\)/, 'Fabric/Forge 的启动库缺了要报');
 must('自检按加载器分目录', instanceHealth, /libraries\/net\/fabricmc/, 'fabricmc / minecraftforge / neoforged 三套');
 must('模组目录不算失败', instanceHealth, /还没有 mods\//, '没装过模组本来就没有 mods/');
+const bridge = read('app/src/main/cpp/jni_bridge.cpp');
+must('FPS 走符号拦截', bridge, /^EGLBoolean eglSwapBuffers\(EGLDisplay dpy, EGLSurface surface\)/m, '不 inline hook，不改系统库代码段');
+must('FPS 转发给真函数', bridge, /dlsym\(RTLD_NEXT, "eglSwapBuffers"\)/, '拦下来必须转回去，否则黑屏');
+must('FPS 每秒窗口', bridge, /elapsed >= 1000000000LL/, '一秒一统计，不做指数平滑');
+must('FPS 有 native 出口', (await import('node:fs')).readFileSync('app/src/main/java/dev/mineport/launcher/game/NativeRenderer.kt','utf8'), /external fun nativeGetFps\(\): Int/, 'Kotlin 侧要能读到');
+must('FPS 显示在角落', gameActivity, /FPS 未统计/, '拦截失败时说不知道，别显示 0');
 
 let failed = 0;
 for (const check of checks) {
