@@ -10,7 +10,9 @@ import android.graphics.Color
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.addCallback
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -59,6 +61,9 @@ import java.io.File
  * 触摸只走一条路径：GameHostLayout.dispatchTouchEvent → TouchInjector → nativeSendPointer
  * → critical_send_cursor_pos/mouse_button（FCL 正统输入队列）。反射 enn/eno 仅作兜底。
  */
+/** GLFW 的 Esc；MC 的暂停菜单就是它。 */
+private const val GLFW_KEY_ESCAPE = 256
+
 class GameActivity : ComponentActivity() {
 
     companion object {
@@ -84,6 +89,9 @@ class GameActivity : ComponentActivity() {
 
     /** 角落的 FPS 小字；null 表示还没挂上（或用户没开）。 */
     private var fpsView: TextView? = null
+
+    /** JVM 起来了、画面交给游戏之后才允许把返回键转发成 Esc。 */
+    private var gameReady = false
 
     /**
      * 把失败原因直接画在屏幕上。
@@ -398,6 +406,17 @@ class GameActivity : ComponentActivity() {
             ),
         )
         setContentView(host)
+        // 返回键不能直接 finish：MC 的退出流程要写世界存档，杀进程会丢进度。
+        // 游戏跑起来之后把返回键转成 Esc，让它自己弹暂停菜单。
+        onBackPressedDispatcher.addCallback(this) {
+            if (gameReady) {
+                NativeRenderer.nativeSendKey(GLFW_KEY_ESCAPE, NativeRenderer.KEY_PRESS)
+                NativeRenderer.nativeSendKey(GLFW_KEY_ESCAPE, NativeRenderer.KEY_RELEASE)
+                Toast.makeText(this@GameActivity, "已按 Esc，游戏里选「保存并退出」才会真正退出", Toast.LENGTH_SHORT).show()
+            } else {
+                finish()
+            }
+        }
 
         // 先把窗口像素尺寸同步给 GLFW/CallbackBridge：Android 上 Surface 尺寸就是
         // 窗口尺寸，但 libpojavexec 的窗口字段默认是 0，主菜单会因此点不动。
@@ -551,6 +570,7 @@ class GameActivity : ComponentActivity() {
                     hideSplash()
                 }
                 StartupTrace.mark(this, "jvm-ready:" + result.javaVersion)
+                gameReady = true
                 startFpsOverlay()
                 // JVM 创建后 FCL 的窗口桥才在本进程里可用，补一次 Surface 挂载。
                 BridgeWindow.attach(glView?.holder?.surface)

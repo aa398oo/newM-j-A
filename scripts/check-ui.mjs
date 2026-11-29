@@ -604,6 +604,9 @@ must('禁用的不算已装', contentInstaller2, /!isDisabled\(it\.name\)/, '下
 must('读 depends 只取 key', modCompat2, /fun readFabricDepends/, '前置装没装，先不管版本约束');
 must('依赖体检在', instanceHealth, /depsItem\(filesDir, instance\)/, '缺前置的表现完全指不到"少装了一个"');
 must('内置依赖不算缺', instanceHealth, /BUILTIN_DEPENDS/, 'minecraft/fabricloader 由加载器提供');
+must('返回键不直接杀进程', gameActivity, /onBackPressedDispatcher\.addCallback/, 'MC 退出要存世界，杀进程会丢进度');
+must('返回键转 Esc', gameActivity, /GLFW_KEY_ESCAPE, NativeRenderer\.KEY_PRESS/, '让游戏自己弹暂停菜单');
+must('Esc 常量对得上', gameActivity, /private const val GLFW_KEY_ESCAPE = 256/, 'GLFW 的 Esc 就是 256');
 
 let failed = 0;
 for (const check of checks) {
