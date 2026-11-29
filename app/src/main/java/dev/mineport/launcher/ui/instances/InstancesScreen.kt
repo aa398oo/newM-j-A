@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PlayArrow
 import dev.mineport.launcher.ui.components.EmptyState
 import androidx.compose.material3.AlertDialog
@@ -63,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.mineport.launcher.AppContainer
 import dev.mineport.launcher.MineportApplication
 import dev.mineport.launcher.data.GameInstance
+import dev.mineport.launcher.data.InstanceHealth
 import dev.mineport.launcher.data.Loader
 import dev.mineport.launcher.performance.PerfTier
 import dev.mineport.launcher.data.RenderBackend
@@ -94,6 +97,12 @@ fun InstancesScreen(container: AppContainer, onBack: (() -> Unit)? = null) {
     var editing by remember { mutableStateOf<GameInstance?>(null) }
     var modsFor by remember { mutableStateOf<GameInstance?>(null) }
     var pendingDelete by remember { mutableStateOf<GameInstance?>(null) }
+    // 启动前自检：缺文件时在卡片上挂一个红点，点开说明缺什么。
+    // 只随实例列表变化算一次（5 项 stat，不做全量校验）。
+    val healthById = remember(instances, context) {
+        instances.associate { it.id to InstanceHealth.check(context.filesDir, it) }
+    }
+    var healthFor by remember { mutableStateOf<GameInstance?>(null) }
     // 「同时删游戏目录」跟着对话框走，取消/关闭都要复位，否则下次默认勾着。
     var deleteFiles by remember { mutableStateOf(false) }
     // 导入桌面端已装好的版本目录（Forge/NeoForge/整合包），复制进私有 versions/。
@@ -216,6 +225,17 @@ fun InstancesScreen(container: AppContainer, onBack: (() -> Unit)? = null) {
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false)
                                 )
+                                val problems: List<InstanceHealth.Item> =
+                                    healthById[instance.id]?.filter { !it.ok }.orEmpty()
+                                if (problems.isNotEmpty()) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(
+                                        Icons.Filled.ErrorOutline,
+                                        contentDescription = "缺少 " + problems.size + " 项文件",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(15.dp).clickable { healthFor = instance }
+                                    )
+                                }
                                 Spacer(Modifier.width(8.dp))
                                 // 玩过的才显示时间：从没玩过的版本写「未玩过」只是噪音。
                                 if (instance.lastPlayedEpochMs > 0L) {
@@ -325,6 +345,30 @@ fun InstancesScreen(container: AppContainer, onBack: (() -> Unit)? = null) {
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null; deleteFiles = false }) { Text("取消") }
             }
+        )
+    }
+
+    healthFor?.let { instance ->
+        AlertDialog(
+            onDismissRequest = { healthFor = null },
+            title = { Text("这个版本不完整") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "缺下面这些文件，启动会失败（或进去是紫黑方块）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    healthById[instance.id]?.filter { !it.ok }?.forEach { item ->
+                        Text(
+                            "· " + item.label + "：" + item.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { healthFor = null }) { Text("知道了") } }
         )
     }
 

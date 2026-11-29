@@ -569,6 +569,13 @@ must('性能档位带分辨率缩放', perfProfile, /val resolutionScale: Float 
 must('SMOOTH 档 0.75', perfProfile, /resolutionScale = 0\.75f/, '像素数 -44%，比砍渲染距离见效快');
 must('启动器按档缩放', gameActivity, /perf\.resolutionScale/, '用户手动设了分辨率就不缩放');
 must('分辨率取偶', gameActivity, /and -2/, '部分驱动对奇数 framebuffer 报 GL_INVALID_VALUE');
+const instanceHealth = read('app/src/main/java/dev/mineport/launcher/data/InstanceHealth.kt');
+must('实例自检查版本配置', instanceHealth, /label = "版本配置"/, '缺 json 就启动不了');
+must('实例自检查客户端 jar', instanceHealth, /label = "客户端 jar"/, '缺 jar 会 ClassNotFound');
+must('实例自检查依赖库', instanceHealth, /label = "依赖库"/, 'libraries/ 缺失要重装');
+must('资源索引读 assetIndex 块', instanceHealth, /assetIndex/, 'index 文件缺失会紫黑方块');
+must('卡片挂红点', instances, /Icons\.Filled\.ErrorOutline/, '缺文件时卡片上要能看见');
+must('点红点看详情', instances, /healthFor = instance/, '说明缺哪一项，而不是只说"不完整"');
 
 let failed = 0;
 for (const check of checks) {
