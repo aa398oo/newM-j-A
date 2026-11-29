@@ -565,6 +565,10 @@ must('G1 时压 GC 停顿', jvmLauncher, /PerfProfile\.GcChoice\.G1 ->[\s\S]{0,1
 must('实例存档位字段', gameInstance, /val perfTier: String = "auto"/, '旧实例 json 缺字段要能读');
 must('实例对话框可选档位', instances, /PerfTier\.entries\.forEach/, '入口放在能改后端的地方');
 must('档位写回实例', instances, /perfTier = perfTier\?\.name\?\.lowercase\(\) \?: "auto"/, 'auto 要能存回去');
+must('性能档位带分辨率缩放', perfProfile, /val resolutionScale: Float = 1f/, 'Smooth 档降分辨率是应用层减负，不动 shader');
+must('SMOOTH 档 0.75', perfProfile, /resolutionScale = 0\.75f/, '像素数 -44%，比砍渲染距离见效快');
+must('启动器按档缩放', gameActivity, /perf\.resolutionScale/, '用户手动设了分辨率就不缩放');
+must('分辨率取偶', gameActivity, /and -2/, '部分驱动对奇数 framebuffer 报 GL_INVALID_VALUE');
 
 let failed = 0;
 for (const check of checks) {

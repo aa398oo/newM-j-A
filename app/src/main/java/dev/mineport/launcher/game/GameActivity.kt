@@ -461,8 +461,19 @@ class GameActivity : ComponentActivity() {
             shaderPlan.outcome == ShaderOutcome.ZINK -> "zink"
             else -> "gl4es"
         }
-        val width = if (instance.resolutionWidth > 0) instance.resolutionWidth else 1280
-        val height = if (instance.resolutionHeight > 0) instance.resolutionHeight else 720
+        // 分辨率：用户手动设了就用他的；否则按档位缩放（SMOOTH 0.75，像素数 -44%）。
+        // 取偶数：部分驱动对奇数宽高的 framebuffer 会报 GL_INVALID_VALUE。
+        val scale = perf.resolutionScale
+        val width = if (instance.resolutionWidth > 0) {
+            instance.resolutionWidth
+        } else {
+            ((1280 * scale).toInt()) and -2
+        }
+        val height = if (instance.resolutionHeight > 0) {
+            instance.resolutionHeight
+        } else {
+            ((720 * scale).toInt()) and -2
+        }
 
         val spec = JvmLaunchSpec(
             instanceId = instance.id,

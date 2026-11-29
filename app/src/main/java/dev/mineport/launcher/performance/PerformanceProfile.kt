@@ -38,7 +38,15 @@ data class PerfProfile(
     val ao: Boolean,
     val renderClouds: Boolean,
     /** JVM 参数里的 GC 选择；大堆用 G1，小堆 Serial 更省内存。 */
-    val gc: GcChoice
+    val gc: GcChoice,
+    /**
+     * 渲染分辨率缩放（只在用户没手动指定分辨率时生效）。
+     *
+     * 降分辨率是手机上最直接的减负手段：GL4ES 的瓶颈在片元着色的填充率，
+     * 像素数砍到 0.75²（-44%）比砍渲染距离见效快得多，而且不动 shader、不动资源、
+     * 不动模组——属于纯调度层，符合「保留完整生态」的约束。
+     */
+    val resolutionScale: Float = 1f
 ) {
 
     enum class GcChoice { SERIAL, G1 }
@@ -93,7 +101,8 @@ data class PerfProfile(
                     particles = 2,
                     ao = false,
                     renderClouds = false,
-                    gc = gc
+                    gc = gc,
+                    resolutionScale = 0.75f
                 )
                 PerfTier.BALANCED -> PerfProfile(
                     tier = tier,
@@ -106,7 +115,8 @@ data class PerfProfile(
                     particles = 1,
                     ao = true,
                     renderClouds = true,
-                    gc = gc
+                    gc = gc,
+                    resolutionScale = 1f
                 )
                 PerfTier.QUALITY -> PerfProfile(
                     tier = tier,
@@ -119,7 +129,8 @@ data class PerfProfile(
                     particles = 0,
                     ao = true,
                     renderClouds = true,
-                    gc = gc
+                    gc = gc,
+                    resolutionScale = 1f
                 )
             }
         }
