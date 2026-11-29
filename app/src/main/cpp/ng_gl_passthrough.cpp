@@ -74,13 +74,25 @@ void probeOnce() {
 GLAPI void glGetIntegerv(GLenum pname, GLint* data) {
     using Fn = void (*)(GLenum, GLint*);
     static Fn f = get<Fn>("glGetIntegerv");
-    if (f) f(pname, data);
+    if (f == nullptr) return;
+    f(pname, data);
+    // 版本号要对 LWJGL 撒谎：GL.createCapabilities 按 GL_VERSION 决定加载哪些版本的函数指针，
+    // GLES 3.2 报 3.2 的话 GL33C 的指针全空。能力上 GLES 3.2 是 GL 3.3 的子集，
+    // 缺的那几个（glGetTexImage 等）在下面给了空实现，所以谎报是安全的。
+    if (data != nullptr) {
+        if (pname == GL_MAJOR_VERSION) *data = 3;
+        else if (pname == GL_MINOR_VERSION) *data = 3;
+    }
 }
 
 GLAPI const GLubyte* glGetString(GLenum name) {
     probeOnce();
     using Fn = const GLubyte* (*)(GLenum);
     static Fn f = get<Fn>("glGetString");
+    // 同上：对 LWJGL 谎报 3.3 / 3.30，否则它不会加载 GL33C。
+    // vendor/renderer 保持真实，MC 要靠它们判断 GPU 与走哪条优化分支。
+    if (name == GL_VERSION) return (const GLubyte*) "3.3.0 Mineport-Passthrough";
+    if (name == GL_SHADING_LANGUAGE_VERSION) return (const GLubyte*) "3.30";
     return f ? f(name) : nullptr;
 }
 
