@@ -104,7 +104,10 @@ object InstanceHealth {
      */
     private fun glItem(filesDir: File, instance: GameInstance): Item {
         val modsDir = File(filesDir, "instances/${instance.gameDirName}/mods")
-        val jars = modsDir.listFiles { f -> f.isFile && f.name.endsWith(".jar", ignoreCase = true) }
+        // 被禁用的（.jar.disabled）不参与体检：它本来就不该被游戏加载。
+        val jars = modsDir.listFiles { f ->
+            f.isFile && f.name.endsWith(".jar", ignoreCase = true)
+        }
             ?: return Item("GL 兼容", true, "还没有模组")
         if (jars.isEmpty()) return Item("GL 兼容", true, "还没有模组")
         val bad = jars.mapNotNull { jar ->

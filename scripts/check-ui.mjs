@@ -597,6 +597,10 @@ const modCompat2 = read('app/src/main/java/dev/mineport/launcher/mod/ModCompat.k
 must('按元数据认模组', modCompat2, /fabric\.mod\.json/, '文件名会骗人，元数据不会');
 must('GL 兼容进体检', instanceHealth, /glItem\(filesDir, instance\)/, '自己拖 jar 进来的也要查');
 must('GL 兼容列出模组名', instanceHealth, /bad\.joinToString/, '告诉用户是哪几个，好让人知道卸哪个');
+const modsDialog = read('app/src/main/java/dev/mineport/launcher/ui/mods/ModsDialog.kt');
+must('模组能禁用', modsDialog, /DISABLED_SUFFIX/, '改名而不是移走，用户自己也能看懂');
+const contentInstaller2 = read('app/src/main/java/dev/mineport/launcher/mod/ContentInstaller.kt');
+must('禁用的不算已装', contentInstaller2, /!isDisabled\(it\.name\)/, '下载页要重新出现安装按钮');
 
 let failed = 0;
 for (const check of checks) {

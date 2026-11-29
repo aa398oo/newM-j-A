@@ -85,11 +85,16 @@ object ContentInstaller {
      * 不能直接 startsWith(slug)：光影包文件名是 `ComplementaryReimagined_r5.10.zip`，
      * slug 是 `complementary-reimagined`。两边都去掉非字母数字再比。
      */
+    /** 被禁用的文件不算生效中（见 ModsDialog 的启用/禁用）。 */
+    private fun isDisabled(name: String): Boolean = name.endsWith(".disabled", ignoreCase = true)
+
     fun isInstalled(instanceDir: File, type: ProjectType, slug: String): Boolean {
         val key = slugKey(slug)
         if (key.isEmpty()) return false
         val dir = targetDir(instanceDir, type)
-        return dir.listFiles()?.any { it.isFile && slugKey(it.name).startsWith(key) } == true
+        // 被禁用的（.jar.disabled）不算已装：下载页要重新出现「安装」按钮。
+        return dir.listFiles()
+            ?.any { it.isFile && !isDisabled(it.name) && slugKey(it.name).startsWith(key) } == true
     }
 
     /**
@@ -101,7 +106,7 @@ object ContentInstaller {
         val key = slugKey(slug)
         if (key.isEmpty()) return null
         return targetDir(instanceDir, type).listFiles()
-            ?.filter { it.isFile && !it.name.endsWith(".part") }
+            ?.filter { it.isFile && !it.name.endsWith(".part") && !isDisabled(it.name) }
             ?.firstOrNull { slugKey(it.name).startsWith(key) }
     }
 

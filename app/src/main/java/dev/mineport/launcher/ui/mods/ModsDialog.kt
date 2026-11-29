@@ -48,6 +48,9 @@ import java.util.Locale
  * 原版版本不能装模组（没有加载器会直接忽略 mods 目录），所以先提示去版本设置
  * 把加载器改掉；加载器的实际安装（Fabric/Forge installer）是下一步。
  */
+/** 禁用后缀：改名而不是移走，用户自己也能看懂。 */
+private const val DISABLED_SUFFIX = ".disabled"
+
 @Composable
 fun ModsDialog(
     instance: GameInstance,
@@ -74,19 +77,48 @@ fun ModsDialog(
 
     val modsDir = File(context.filesDir, "instances/" + instance.gameDirName + "/mods")
 
+    // 已装模组：`.jar` 是启用，`.jar.disabled` 是禁用（改名而不是移到子目录，
+    // 这样用户自己也能看懂、手动改回来也不用我们解释）。
     var installed by remember { mutableStateOf(listOf<File>()) }
+    fun isModFile(name: String): Boolean =
+        name.endsWith(".jar", ignoreCase = true) || name.endsWith(DISABLED_SUFFIX, ignoreCase = true)
     fun refreshInstalled() {
         installed = modsDir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".jar", ignoreCase = true) }
-            ?.sortedBy { it.name.lowercase(Locale.US) }
+            ?.filter { it.isFile && isModFile(it.name) }
+            // 启用的排在前面：禁用的通常是「试过不行」的，不该占据视线中心。
+            ?.sortedWith(
+                compareBy(
+                    { it.name.endsWith(DISABLED_SUFFIX, ignoreCase = true) },
+                    { it.name.lowercase(Locale.US) }
+                )
+            )
             ?: emptyList()
+    }
+    fun toggleDisabled(file: File) {
+        val disabled = file.name.endsWith(DISABLED_SUFFIX, ignoreCase = true)
+        val target = if (disabled) {
+            File(file.parentFile, file.name.dropLast(DISABLED_SUFFIX.length))
+        } else {
+            File(file.parentFile, file.name + DISABLED_SUFFIX)
+        }
+        val ok = file.renameTo(target)
+        refreshInstalled()
+        message = when {
+            !ok -> "重命名失败：" + file.name
+            disabled -> "已启用 " + target.name
+            else -> "已禁用 " + file.name + "（游戏不再加载它，文件还在）"
+        }
     }
     LaunchedEffect(modsDir.path) { refreshInstalled() }
 
     // UX-03：按 slug 前缀判断是否已装（Modrinth 文件名一般是 <slug>-<version>.jar）。
     // 宁可漏判也不要误判：slug 为空一律当作未安装。
     val installedNames = remember(installed) {
-        installed.map { it.name.lowercase(Locale.US) }
+        // 被禁用的不算「已安装」：下载页应该重新出现「安装」按钮，
+        // 否则用户会以为自己已经装好了。
+        installed
+            .filterNot { it.name.endsWith(DISABLED_SUFFIX, ignoreCase = true) }
+            .map { it.name.lowercase(Locale.US) }
     }
     fun isInstalled(slug: String): Boolean {
         val key = slug.lowercase(Locale.US)
@@ -161,6 +193,7 @@ fun ModsDialog(
                         )
                     }
                     installed.take(6).forEach { file ->
+                        val disabled = file.name.endsWith(DISABLED_SUFFIX, ignoreCase = true)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -168,10 +201,18 @@ fun ModsDialog(
                             Text(
                                 file.name,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = if (disabled) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
+                            TextButton(onClick = { toggleDisabled(file) }) {
+                                Text(if (disabled) "启用" else "禁用")
+                            }
                             TextButton(onClick = {
                                 val removed = file.delete()
                                 refreshInstalled()
