@@ -576,6 +576,11 @@ must('实例自检查依赖库', instanceHealth, /label = "依赖库"/, 'librari
 must('资源索引读 assetIndex 块', instanceHealth, /assetIndex/, 'index 文件缺失会紫黑方块');
 must('卡片挂红点', instances, /Icons\.Filled\.ErrorOutline/, '缺文件时卡片上要能看见');
 must('点红点看详情', instances, /healthFor = instance/, '说明缺哪一项，而不是只说"不完整"');
+const modCompat = read('app/src/main/java/dev/mineport/launcher/mod/ModCompat.kt');
+must('GL33 关键字表', modCompat, /"sodium"/, 'Sodium 全家都要 3.3');
+must('GL33 判断忽略大小写', modCompat, /lowercase\(\)/, 'slug 与标题混着匹配');
+must('GL33 只提示不拦截', contentTab, /pendingGl = hit/, '先弹一次，用户坚持再装');
+must('GL33 警告文案讲清代价', modCompat, /黑屏或进世界崩溃/, '要说"不是安装失败，是跑不起来"');
 
 let failed = 0;
 for (const check of checks) {

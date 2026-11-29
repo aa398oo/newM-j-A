@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import dev.mineport.launcher.data.GameInstance
 import dev.mineport.launcher.data.Loader
 import dev.mineport.launcher.mod.ContentInstaller
+import dev.mineport.launcher.mod.ModCompat
 import dev.mineport.launcher.mod.ModrinthHit
 import dev.mineport.launcher.mod.ModrinthClient
 import dev.mineport.launcher.mod.ProjectType
@@ -121,6 +122,8 @@ fun ContentTab(
     }
     var active by remember { mutableStateOf<ModrinthHit?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    // 待确认的「需要 GL 3.3」模组；非空时弹一次警告。
+    var pendingGl by remember { mutableStateOf<ModrinthHit?>(null) }
     val progress = remember { MutableStateFlow("") }
     val progressText by progress.collectAsState()
 
@@ -166,6 +169,12 @@ fun ContentTab(
 
     fun install(hit: ModrinthHit) {
         if (active != null) return
+        // 已知需要 GL 3.3 的模组：先问一次，用户坚持再装。不拦死是为了兼容
+        // 0.4.x 这类还能在 GL 2.1 上跑的老版本。
+        if (ModCompat.needsGl33(hit.slug, hit.title) && pendingGl == null) {
+            pendingGl = hit
+            return
+        }
         if (kind.needsLoader && instance.loader == Loader.VANILLA) {
             message = "这个版本是原版，没有加载器。先去「版本」页给它装 Fabric / Forge，" +
                 "或者新建一个带加载器的版本再装" + kind.displayName + "。"
@@ -361,6 +370,21 @@ fun ContentTab(
                 }
             },
             confirmButton = { }
+        )
+    }
+
+    pendingGl?.let { hit ->
+        AlertDialog(
+            onDismissRequest = { pendingGl = null },
+            title = { Text("这个模组要 GL 3.3") },
+            text = { Text(ModCompat.warningText(hit.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingGl = null
+                    install(hit)
+                }) { Text("仍然安装") }
+            },
+            dismissButton = { TextButton(onClick = { pendingGl = null }) { Text("取消") } }
         )
     }
 
