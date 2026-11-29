@@ -248,6 +248,8 @@ object JvmLauncher {
             }
         }
         JarModuleFixer.fix(classPath)
+        Log.i("MineportJVM", "lwjglJars=" + classPath.filter { it.name.startsWith("lwjgl") }
+            .joinToString(",") { it.name })
         Log.i("MineportJVM", "classpath=" + classPath.size +
                 " glfw=" + classPath.count { it.name.startsWith("lwjgl-glfw") } +
                 " merged=" + classPath.count { it.name.contains("merged-modules") } +
@@ -316,7 +318,22 @@ object JvmLauncher {
             add("-Xms" + minOf(512, spec.memoryMB / 2).coerceAtLeast(128) + "m")
             // 版本自带 JVM 参数（Forge 的 module path / add-opens）放在最后：
             // 它们只影响模块与反射开放，与上面的堆设置互不干扰。
-            addAll(spec.extraJvmArgs)
+        // 把 LWJGL 也塞进 --module-path：
+        // BootstrapLauncher 用 resolveAndBind(boot, jarFinder, roots) 建自己的层，
+        // 只有在 configuration 里（被 requires 解析到）的模块，其包才对 Forge 的
+        // ModuleClassLoader 可见。org.lwjgl.freetype requires org.lwjgl，
+        // 但 org.lwjgl 只在 classpath 时不一定进 configuration，
+        // 结果 early display 里 org.lwjgl.glfw.GLFWImage 就 NoClassDefFoundError。
+        val lwjglModuleJars = classPath.filter {
+            it.name.startsWith("lwjgl") && !it.name.contains("natives") && it.isFile
+        }
+        spec.extraJvmArgs.forEach { arg ->
+            if (arg.startsWith("--module-path=") && lwjglModuleJars.isNotEmpty()) {
+                add(arg + File.pathSeparator + lwjglModuleJars.joinToString(File.pathSeparator) { it.absolutePath })
+            } else {
+                add(arg)
+            }
+        }
         }
         Log.i("MineportJVM", "libjvm=" + libjvm.absolutePath)
         Log.i("MineportJVM", "options=" + options.joinToString(" "))

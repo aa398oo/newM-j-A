@@ -105,6 +105,10 @@ object JarModuleFixer {
     fun moduleNameFor(fileName: String): String? {
         if (!fileName.endsWith(".jar")) return null
         val base = fileName.removeSuffix(".jar")
+        // natives jar 里只有 .so/.dll，没有类；而且 linux/windows 两份会被推成同一个模块名
+        // （org.lwjgl.xxx.natives），触发 ResolutionException: reads more than one module。
+        // 直接跳过，让它们留在 classpath 当普通资源就行。
+        if (base.contains("-natives-")) return null
         if (base.startsWith("asm")) {
             val seg = base.split("-").dropLast(1)
             // asm-analysis 的官方模块名是 org.objectweb.asm.tree.analysis（包在 tree 下面），
