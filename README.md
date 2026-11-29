@@ -11,8 +11,12 @@
 1. **短期不修 Forge**。Forge 1.20.1 已能装、能启动到 `BootstrapLauncher`，但卡在 module layer
    看不到 `org.lwjgl`（`GLFWErrorCallbackI` 找不到）；这一关要改 Forge 的引导器，成本高、收益窄，
    **后置到第三阶段（Beta 之后）**。现在集中火力：原版 + Fabric + Sodium/Iris。
-2. **不做 Zink**。需要自编 ARM64 Turnip，社区实测 15–30fps，性价比不如直通层。
-3. **不继续深挖 GL4ES**。它上限 GL 2.1，跑不了需要 GL 3.3 的光影，只作为保底后端保留。
+2. **做直通层（GL 3.3 → GLES 3.2），这是渲染主线**（2026-11-29 21:55 拍板）。GL4ES 上限 GL 2.1，
+   满足不了 Sodium；直通层把 GL 3.3 调用直接转发给 Mali 的 GLES 3.2，绕开翻译层。
+   代价与边界：**Minecraft 引擎自带的几十个 GLSL 150 shader 要转成 320 es**（内置、可控、必须做）；
+   **光影包的 GLSL 不转**（那是另一件事，会破坏 Iris/Sodium 生态，已否决）。
+3. **不做 Zink**。需要自编 ARM64 Turnip，社区实测 15–30fps，性价比不如直通层。
+4. **不深挖 GL4ES**。它上限 GL 2.1，只作为保底后端保留（直通层出问题时可回退）。
 
 
 ## 现在能做什么
