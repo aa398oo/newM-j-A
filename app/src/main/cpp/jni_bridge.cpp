@@ -325,8 +325,13 @@ void preloadAfterCreate(const std::string& libjvmPath) {
     const std::string libDir =
             (parentSlash == std::string::npos) ? serverDir : serverDir.substr(0, parentSlash);
 
+    // 注意：这里**不要**再 dlopen libnet.so。
+    // 真 libnet 由 java.base 的 System.loadLibrary("net")（走 nativeLibraryDir）
+    // 与 libnio 的 DT_NEEDED 负责，两处必须是同一个文件（jniLibs 那份）；
+    // 再按 runtime/lib 绝对路径 dlopen 一次会得到两个同 SONAME 的实例，
+    // initInetAddressIDs 会初始化到 A 库的 ID 表而 B 库的 native 去读。
     static const char* kOrder[] = {
-            "libjava.so", "libnet.so",
+            "libjava.so",
     };
     int loaded = 0;
     for (const char* name : kOrder) {
@@ -675,6 +680,14 @@ Java_dev_mineport_launcher_jvm_JvmLauncher_nativeStartJvm(
 
     // RTLD_GLOBAL：让 libjava/libnio 等依赖库在 dlopen 时能通过全局作用域找到 libjvm。
     g_libjvm = dlopen(path.c_str(), RTLD_NOW | RTLD_GLOBAL);
+    // libnio 的 11 个内部 helper（NET_* / *_available / getErrorString）由
+    // libnetcompat.so 提供；必须 RTLD_GLOBAL，且早于 libnio 被 JVM 加载。
+    // 裸名交给 bionic 在 app namespace（APK 的 lib/arm64-v8a）里找。
+    if (dlopen("libnetcompat.so", RTLD_NOW | RTLD_GLOBAL) == nullptr) {
+        LOGI("libnetcompat preload failed: %s", dlerror());
+    } else {
+        LOGI("libnetcompat preloaded (global)");
+    }
     if (g_libjvm == nullptr) {
         const char* reason = dlerror();
         g_lastError = reason != nullptr ? reason : "dlopen 返回空";

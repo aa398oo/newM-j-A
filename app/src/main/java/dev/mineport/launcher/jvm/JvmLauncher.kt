@@ -163,7 +163,8 @@ object JvmLauncher {
         // JDK 的 libnio.so 在 DT_NEEDED 里写着 libnet.so，这台裁剪 JRE 没带。
         // boot layer 一解析 java.naming 就会 dlopen 它，失败即进程 abort。
         // 这里把 APK 里的最小替身（app/src/main/cpp/net_stub.c）补进 runtime/lib。
-        installNetStub(context, spec.runtimeRoot)
+        // libnet 不再用桩顶替：真库由 jniLibs 提供（java.net 的 63 个 JNI 入口），
+        // libnio 缺的 11 个 helper 由 libnetcompat.so 提供（见 jni_bridge 的预载）。
 
         val libjvm = resolveLibjvm(context, spec.runtimeRoot)
             ?: return JvmStartResult.Failed(
@@ -193,6 +194,11 @@ object JvmLauncher {
         // 避免「libjvm 来自 jniLibs、模块来自 filesDir」时对不上。
         // 开了 cacio 时把 cacio 的两个 jar 放到 classpath 最前面：CTCToolkit 与
         // CTCSurfaceManager 必须在 AWT 初始化前可见，否则 agent 反射设置 toolkit 会失败。
+        // Forge 的 BootstrapLauncher 会把 classpath 里的 jar 当模块扫描，
+        // FCL 那套 lwjgl（lwjgl.jar + merged-modules）与 MC 自带的 lwjgl 包重名，
+        // 模块层里会出现 org.lwjgl.glfw 找不到 GLFWImage 的怪问题。
+        // Forge 实例直接用 MC 自带的 lwjgl 3.3.1 即可（原版跑得通的就是这一套）。
+        val useFclLwjgl = spec.useFclLwjgl
         val classPath = buildList {
             if (spec.useCacio) {
                 val cacioDir = File(spec.runtimeRoot, "cacio")
@@ -201,14 +207,16 @@ object JvmLauncher {
                     .filter { it.isFile }
                     .forEach { add(it) }
             }
-            if (spec.useFclLwjgl) {
+            if (useFclLwjgl) {
                 // 顺序有意义：patch jar 里的 CallbackBridge 要覆盖 merged jar 的同名类，
                 // core 必须在 merged 前面（merged 缺 org.lwjgl.system.* 会 NoClassDefFoundError）。
                 val lwjglDir = File(spec.runtimeRoot, "lwjgl")
                 listOf(
                     "callbackbridge-patch.jar",
                     "lwjgl.jar",
-                    "lwjgl-3.4.1-merged-modules.jar",
+                    // merged-modules 不单独进 classpath：它和 lwjgl.jar 的包互补但模块名冲突，
+                    // 先合并成完整的 lwjgl.jar（见下面 mergeInto），否则不是 Struct 不见
+                    // 就是 GLFWImage 不见。
                     // MC 1.20.1 还要用 openal（音频）、stb（纹理）、tinyfd（文件框）、
                     // freetype（字体）这些 LWJGL 模块，缺一个初始化就 NoClassDefFoundError。
                     "lwjgl-openal.jar",
@@ -217,12 +225,33 @@ object JvmLauncher {
                     "lwjgl-freetype.jar"
                 ).map { File(lwjglDir, it) }.filter { it.isFile }.forEach { add(it) }
             }
-            addAll(spec.classPath.filterNot { spec.useFclLwjgl && isMinecraftLwjglJar(it) })
+            // 例外：lwjgl-glfw 的 Java 类必须留着。
+            // FCL 的运行时只提供 lwjgl.jar / merged-modules / openal / stb / tinyfd / freetype，
+            // 没有 glfw 模块；而 Forge 的 early display（DisplayWindow）一上来就要
+            // org.lwjgl.glfw.GLFWImage，缺了就 ServiceConfigurationError -> NoClassDefFoundError。
+            // glfw 的 native 层本来就走 libpojavexec 的 CallbackBridge 补丁，3.3.1 的 Java 类足够用。
+            addAll(spec.classPath.filterNot {
+                useFclLwjgl && isMinecraftLwjglJar(it)
+            })
         }
         // Forge 的 BootstrapLauncher 用 JarModuleFinder 从 classpath 里发现模块，
         // 而 ASM / LWJGL（含 FCL 打包的 lwjgl.jar）在 jar 内带 module-info.class，
         // 这条路读不出具名模块，会在启动时连环 FindException。先统一转成自动模块。
+        // 把 merged-modules 里的 glfw/opengl 类并进 lwjgl.jar，凑出一个完整的 org.lwjgl 模块。
+        if (useFclLwjgl) {
+            val fclLwjglDir = File(spec.runtimeRoot, "lwjgl")
+            val coreJar = File(fclLwjglDir, "lwjgl.jar")
+            val mergedJar = File(fclLwjglDir, "lwjgl-3.4.1-merged-modules.jar")
+            if (coreJar.isFile && mergedJar.isFile) {
+                val moved = JarModuleFixer.mergeInto(coreJar, mergedJar)
+                if (moved > 0) Log.i("MineportJVM", "lwjgl.jar 合并 merged：$moved 个 entry")
+            }
+        }
         JarModuleFixer.fix(classPath)
+        Log.i("MineportJVM", "classpath=" + classPath.size +
+                " glfw=" + classPath.count { it.name.startsWith("lwjgl-glfw") } +
+                " merged=" + classPath.count { it.name.contains("merged-modules") } +
+                " fclLwjgl=" + classPath.count { it.parentFile?.name == "lwjgl" })
 
         val options = buildList {
             // Android 上起 HotSpot 的三件必做项，缺任何一个 JNI_CreateJavaVM 都返回 -1：

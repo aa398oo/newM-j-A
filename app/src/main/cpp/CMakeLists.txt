@@ -10,7 +10,7 @@ add_library(fclandroid SHARED
 # 没带它，boot layer 一解析 java.naming 就 dlopen 失败。这里编一个最小替身：
 # 只要能被 dlopen、导出 JNI_OnLoad 就够，真正的网络符号平时用不到（离线启动）。
 # 运行期由 JvmLauncher 从 nativeLibraryDir 复制到 files/runtime/lib/。
-add_library(net SHARED net_stub.c)
+add_library(netcompat SHARED net_compat.c)
 
 target_compile_features(fclandroid PRIVATE cxx_std_20)
 
