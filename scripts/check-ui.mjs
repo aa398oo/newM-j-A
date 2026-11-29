@@ -593,6 +593,10 @@ must('FPS 转发给真函数', bridge, /dlsym\(RTLD_NEXT, "eglSwapBuffers"\)/, '
 must('FPS 每秒窗口', bridge, /elapsed >= 1000000000LL/, '一秒一统计，不做指数平滑');
 must('FPS 有 native 出口', (await import('node:fs')).readFileSync('app/src/main/java/dev/mineport/launcher/game/NativeRenderer.kt','utf8'), /external fun nativeGetFps\(\): Int/, 'Kotlin 侧要能读到');
 must('FPS 显示在角落', gameActivity, /FPS 未统计/, '拦截失败时说不知道，别显示 0');
+const modCompat2 = read('app/src/main/java/dev/mineport/launcher/mod/ModCompat.kt');
+must('按元数据认模组', modCompat2, /fabric\.mod\.json/, '文件名会骗人，元数据不会');
+must('GL 兼容进体检', instanceHealth, /glItem\(filesDir, instance\)/, '自己拖 jar 进来的也要查');
+must('GL 兼容列出模组名', instanceHealth, /bad\.joinToString/, '告诉用户是哪几个，好让人知道卸哪个');
 
 let failed = 0;
 for (const check of checks) {

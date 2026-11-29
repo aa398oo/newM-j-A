@@ -1,5 +1,7 @@
 package dev.mineport.launcher.mod
 
+import java.io.File
+
 /**
  * 模组与当前渲染栈的兼容性判断。
  *
@@ -27,6 +29,24 @@ object ModCompat {
         "oculus",
         "indium"
     )
+
+    /** 已知 id 是否属于需要 GL 3.3 的那一族（低精度匹配，`sodium-extra` 也算）。 */
+    fun isGl33Mod(id: String): Boolean = requiresGl33.any { id.contains(it) }
+
+    /**
+     * 从 jar 的 `fabric.mod.json` 读 mod id。
+     *
+     * 为什么按元数据而不是文件名：`Sodium Extra` 的文件名里带 sodium，但它本身是
+     * sodium 的附属；反过来有些名字里带 `iris` 的其实是别的模组。安装前拿不到 jar，
+     * 所以这个函数只服务「已装模组」的体检（见 InstanceHealth.glItem）。
+     */
+    fun readFabricModId(jar: File): String? = runCatching {
+        java.util.zip.ZipFile(jar).use { zip ->
+            val entry = zip.getEntry("fabric.mod.json") ?: return null
+            val text = zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+            Regex("\"id\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.getOrNull(1)
+        }
+    }.getOrNull()
 
     fun needsGl33(slug: String?, title: String?): Boolean {
         val haystack = listOfNotNull(slug, title).joinToString(" ").lowercase()

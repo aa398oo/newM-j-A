@@ -1,5 +1,6 @@
 package dev.mineport.launcher.data
 
+import dev.mineport.launcher.mod.ModCompat
 import java.io.File
 
 /**
@@ -53,6 +54,7 @@ object InstanceHealth {
                 detail = instance.gameDirName
             ),
             loaderItem(filesDir, instance),
+            glItem(filesDir, instance),
             // 模组目录不算失败项：没装过模组的实例本来就没有 mods/，
             // 装上第一个模组时 ContentInstaller 会自动 mkdirs。
             Item(
@@ -89,6 +91,33 @@ object InstanceHealth {
                 "加载器库",
                 false,
                 "缺少 ${dir.absolutePath}，" + instance.loader.displayName + " 的启动库没装好"
+            )
+        }
+    }
+
+    /**
+     * GL 兼容体检：扫 mods/ 里的 jar，按 `fabric.mod.json` 的 id 判断有没有
+     * 需要 GL 3.3 的模组。
+     *
+     * 这是「装完 Sodium 黑屏才发现」的兜底——安装前的提示（ModCompat.warningText）
+     * 只覆盖从下载页装的情况，用户自己拖 jar 进 mods/ 是绕过去的。
+     */
+    private fun glItem(filesDir: File, instance: GameInstance): Item {
+        val modsDir = File(filesDir, "instances/${instance.gameDirName}/mods")
+        val jars = modsDir.listFiles { f -> f.isFile && f.name.endsWith(".jar", ignoreCase = true) }
+            ?: return Item("GL 兼容", true, "还没有模组")
+        if (jars.isEmpty()) return Item("GL 兼容", true, "还没有模组")
+        val bad = jars.mapNotNull { jar ->
+            ModCompat.readFabricModId(jar)?.takeIf { ModCompat.isGl33Mod(it) }?.let { jar.name }
+        }
+        return if (bad.isEmpty()) {
+            Item("GL 兼容", true, "${jars.size} 个模组，没有需要 GL 3.3 的")
+        } else {
+            Item(
+                "GL 兼容",
+                false,
+                "装了需要 GL 3.3 的模组（${bad.joinToString("、")}），" +
+                    "当前渲染栈只有 GL 2.1，可能黑屏或进世界崩溃"
             )
         }
     }
