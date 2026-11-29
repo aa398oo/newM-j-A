@@ -277,6 +277,12 @@ must('选中态立即生效', pad, /fun selectSlot\(index: Int\)/,
   '选中不生效就看不到手柄');
 must('布局可一键重置', pad, /fun resetLayout\(\)/,
   '拖乱了要能回到环形默认');
+must('长按中心重置布局', host, /postDelayed\(resetLayoutRunnable, editLongPressMs\)/,
+  '没有入口的话 resetLayout 就是死代码');
+must('短按中心仍是退出编辑', host, /if \(editCenterReset\)[\s\S]{0,200}?pad\?\.exitEdit\(\)/,
+  '长按和短按要能区分开');
+must('滑开中心撤掉长按', host, /hypot\(x - padCenterX, y - padCenterY\) > centerPx \* 1\.6f/,
+  '按中心后滑动不该触发重置');
 
 // 必须在这里算：断言是边执行边 push 的，提前算会漏掉后加的项（表现为「显示 FAIL 却报全过」）。
 const failed = checks.filter((c) => !c.ok);

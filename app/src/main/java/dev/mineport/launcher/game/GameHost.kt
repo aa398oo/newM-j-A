@@ -98,6 +98,19 @@ class GameHostLayout @JvmOverloads constructor(
 
     /** 按下之前选中的槽位：抬手时「同一个槽点了两次」才弹改键面板。 */
     private var editPressBefore = -1
+
+    /** 编辑态按住中心圆的那根手指（短按退出、长按重置布局）。 */
+    private var editCenterId = -1
+    private var editCenterReset = false
+
+    private val resetLayoutRunnable = Runnable {
+        if (editCenterId >= 0) {
+            actionPad?.resetLayout()
+            editCenterReset = true
+            trace("edit: reset layout")
+            editCenterId = -1
+        }
+    }
     private var ballPressX = 0f
     private var ballPressY = 0f
 
@@ -210,6 +223,13 @@ class GameHostLayout @JvmOverloads constructor(
                         }
                         OWNER_EDIT -> {
                             val pad = actionPad
+                            // 按在中心又滑开 = 不想重置，撤掉长按；抬手按「短按」处理（退出编辑）。
+                            if (editCenterId == id &&
+                                hypot(x - padCenterX, y - padCenterY) > centerPx * 1.6f
+                            ) {
+                                removeCallbacks(resetLayoutRunnable)
+                                editCenterId = -1
+                            }
                             if (pad != null && editPressId == id && editPressSlot >= 0) {
                                 if (editResizing) {
                                     // 拖手柄：右下 45° 方向的移动量直接当直径变化量。
@@ -293,8 +313,12 @@ class GameHostLayout @JvmOverloads constructor(
         if (pad.mode == PadMode.EDIT) {
             if (dist > geo.r * ActionPad.OUTER_RATIO) return false
             if (dist <= centerPx) {
-                pad.exitEdit()
-                trace("edit: done")
+                // 短按中心 = 退出编辑，长按中心 = 布局恢复默认（FCL 的「重置」入口）。
+                // 不在按下时就直接退出：那就没机会长按了。
+                editCenterId = id
+                editCenterReset = false
+                removeCallbacks(resetLayoutRunnable)
+                postDelayed(resetLayoutRunnable, editLongPressMs)
             } else {
                 // 编辑态按在某个按钮上：先只记账。抬手指才决定是「点（改键）」还是「拖（挪位置）」，
                 // 否则一按下就弹面板，就没法拖了。
@@ -367,6 +391,17 @@ class GameHostLayout @JvmOverloads constructor(
             // 编辑态不产生按键：拖动过就落盘位置，没拖动就是一次「改键」点击。
             OWNER_EDIT -> {
                 val pad = actionPad
+                if (editCenterId == id) {
+                    removeCallbacks(resetLayoutRunnable)
+                    editCenterId = -1
+                    if (editCenterReset) {
+                        editCenterReset = false
+                        trace("edit: reset layout done")
+                    } else {
+                        pad?.exitEdit()
+                        trace("edit: done")
+                    }
+                }
                 if (pad != null && editPressId == id) {
                     if (editResizing) {
                         pad.commitBindings()
