@@ -601,6 +601,9 @@ const modsDialog = read('app/src/main/java/dev/mineport/launcher/ui/mods/ModsDia
 must('模组能禁用', modsDialog, /DISABLED_SUFFIX/, '改名而不是移走，用户自己也能看懂');
 const contentInstaller2 = read('app/src/main/java/dev/mineport/launcher/mod/ContentInstaller.kt');
 must('禁用的不算已装', contentInstaller2, /!isDisabled\(it\.name\)/, '下载页要重新出现安装按钮');
+must('读 depends 只取 key', modCompat2, /fun readFabricDepends/, '前置装没装，先不管版本约束');
+must('依赖体检在', instanceHealth, /depsItem\(filesDir, instance\)/, '缺前置的表现完全指不到"少装了一个"');
+must('内置依赖不算缺', instanceHealth, /BUILTIN_DEPENDS/, 'minecraft/fabricloader 由加载器提供');
 
 let failed = 0;
 for (const check of checks) {

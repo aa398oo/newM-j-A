@@ -15,6 +15,11 @@ import java.io.File
  */
 object InstanceHealth {
 
+    /** 这些由加载器/游戏本身提供，不需要用户装。 */
+    private val BUILTIN_DEPENDS = setOf(
+        "minecraft", "fabricloader", "fabric", "java", "forge", "neoforge", "quilt_loader"
+    )
+
     /** 单项检查结果。[detail] 在失败时给出可执行的提示（路径或建议）。 */
     data class Item(val label: String, val ok: Boolean, val detail: String)
 
@@ -55,6 +60,7 @@ object InstanceHealth {
             ),
             loaderItem(filesDir, instance),
             glItem(filesDir, instance),
+            depsItem(filesDir, instance),
             // 模组目录不算失败项：没装过模组的实例本来就没有 mods/，
             // 装上第一个模组时 ContentInstaller 会自动 mkdirs。
             Item(
@@ -123,6 +129,38 @@ object InstanceHealth {
                     "当前渲染栈只有 GL 2.1，可能黑屏或进世界崩溃"
             )
         }
+    }
+
+    /**
+     * 前置依赖体检：Fabric mod 的 `fabric.mod.json` 里 `depends` 声明的 mod 有没有装。
+     *
+     * 缺前置的表现是进世界时 `NoSuchMethodError` / 某个 mixin 注入失败，
+     * 报错完全指不到「你少装了一个前置」，所以值得在启动前先说。
+     */
+    private fun depsItem(filesDir: File, instance: GameInstance): Item {
+        val modsDir = File(filesDir, "instances/${instance.gameDirName}/mods")
+        val jars = modsDir.listFiles { f ->
+            f.isFile && f.name.endsWith(".jar", ignoreCase = true)
+        } ?: return Item("模组依赖", true, "还没有模组")
+        if (jars.isEmpty()) return Item("模组依赖", true, "还没有模组")
+
+        val present = jars.mapNotNullTo(HashSet()) { ModCompat.readFabricModId(it) }
+        val missing = LinkedHashMap<String, MutableList<String>>()
+        for (jar in jars) {
+            val deps = ModCompat.readFabricDepends(jar) ?: continue
+            for (dep in deps) {
+                // 加载器自己提供的东西不算缺失。
+                if (dep in BUILTIN_DEPENDS || dep in present) continue
+                missing.getOrPut(dep) { mutableListOf() }.add(jar.name)
+            }
+        }
+        if (missing.isEmpty()) return Item("模组依赖", true, "${jars.size} 个模组的前置都齐")
+
+        val text = missing.entries.take(3).joinToString("；") { (dep, by) ->
+            dep + "（" + by.first() + " 需要）"
+        }
+        val more = if (missing.size > 3) " 等 " + missing.size + " 个" else ""
+        return Item("模组依赖", false, "缺少前置：$text$more")
     }
 
     /** 全部通过才算健康。 */

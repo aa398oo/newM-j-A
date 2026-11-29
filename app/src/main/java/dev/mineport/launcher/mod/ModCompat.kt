@@ -48,6 +48,41 @@ object ModCompat {
         }
     }.getOrNull()
 
+    /**
+     * 从 jar 的 `fabric.mod.json` 读 `depends` 里的 mod id 列表。
+     *
+     * 只取 key，不解析版本约束：`"minecraft": ">=1.20"` 这种要完整的 semver 实现，
+     * 这里只关心「前置装没装」——版本不对是另一类问题，等真机上遇到再说。
+     */
+    fun readFabricDepends(jar: File): List<String>? = runCatching {
+        java.util.zip.ZipFile(jar).use { zip ->
+            val entry = zip.getEntry("fabric.mod.json") ?: return null
+            val text = zip.getInputStream(entry).use { it.readBytes().decodeToString() }
+            val block = Regex("\"depends\"\\s*:\\s*\\{").find(text)?.let { m ->
+                // 从 { 开始配平括号，避免把后面的 breaks / conflicts 也算进来。
+                var depth = 0
+                var end = m.range.last
+                for (i in m.range.last until text.length) {
+                    when (text[i]) {
+                        '{' -> depth++
+                        '}' -> {
+                            depth--
+                            if (depth == 0) {
+                                end = i
+                                break
+                            }
+                        }
+                    }
+                }
+                text.substring(m.range.last, (end + 1).coerceAtMost(text.length))
+            } ?: return null
+            Regex("\"([^\"]+)\"\\s*:").findAll(block)
+                .map { it.groupValues[1] }
+                .filterNot { it.equals("depends", ignoreCase = true) }
+                .toList()
+        }
+    }.getOrNull()
+
     fun needsGl33(slug: String?, title: String?): Boolean {
         val haystack = listOfNotNull(slug, title).joinToString(" ").lowercase()
         return requiresGl33.any { haystack.contains(it) }
