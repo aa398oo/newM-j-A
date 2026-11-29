@@ -51,8 +51,46 @@ object InstanceHealth {
                 label = "游戏目录",
                 ok = File(filesDir, "instances/${instance.gameDirName}").isDirectory,
                 detail = instance.gameDirName
+            ),
+            loaderItem(filesDir, instance),
+            // 模组目录不算失败项：没装过模组的实例本来就没有 mods/，
+            // 装上第一个模组时 ContentInstaller 会自动 mkdirs。
+            Item(
+                label = "模组目录",
+                ok = true,
+                detail = if (File(filesDir, "instances/${instance.gameDirName}/mods").isDirectory) {
+                    "已就绪"
+                } else {
+                    "还没有 mods/，装第一个模组时会自动创建"
+                }
             )
         )
+    }
+
+
+    /**
+     * 加载器库检查。
+     *
+     * 原版不需要；Fabric/Quilt 看 `libraries/net/fabricmc/fabric-loader`，
+     * Forge/NeoForge 看 `libraries/net/minecraftforge` / `net/neoforged`。
+     * 目录存在就算过——具体版本对不上的情况交给启动时的缺库拦截（D130）去报。
+     */
+    private fun loaderItem(filesDir: File, instance: GameInstance): Item {
+        val dir = when (instance.loader) {
+            Loader.VANILLA -> return Item("加载器库", true, "原版，不需要")
+            Loader.FABRIC, Loader.QUILT -> File(filesDir, "libraries/net/fabricmc")
+            Loader.FORGE -> File(filesDir, "libraries/net/minecraftforge")
+            Loader.NEOFORGE -> File(filesDir, "libraries/net/neoforged")
+        }
+        return if (dir.isDirectory) {
+            Item("加载器库", true, instance.loader.displayName)
+        } else {
+            Item(
+                "加载器库",
+                false,
+                "缺少 ${dir.absolutePath}，" + instance.loader.displayName + " 的启动库没装好"
+            )
+        }
     }
 
     /** 全部通过才算健康。 */

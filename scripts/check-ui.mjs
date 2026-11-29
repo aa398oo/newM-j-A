@@ -584,6 +584,9 @@ must('GL33 警告文案讲清代价', modCompat, /黑屏或进世界崩溃/, '�
 must('首页空态是引导卡', home, /FirstRunGuide\(/, '空首页不能只写"还没有版本"');
 must('引导写清三步', home, /GuideStep\(\s*index = 3/, '第三步必须是"点启动游戏"');
 must('引导给两个出口', home, /OutlinedButton\(onClick = onImport\)/, '已有整合包的用户要能导入');
+must('自检看加载器库', instanceHealth, /loaderItem\(filesDir, instance\)/, 'Fabric/Forge 的启动库缺了要报');
+must('自检按加载器分目录', instanceHealth, /libraries\/net\/fabricmc/, 'fabricmc / minecraftforge / neoforged 三套');
+must('模组目录不算失败', instanceHealth, /还没有 mods\//, '没装过模组本来就没有 mods/');
 
 let failed = 0;
 for (const check of checks) {
