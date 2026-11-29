@@ -62,12 +62,11 @@ import dev.mineport.launcher.download.VersionEntry
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import dev.mineport.launcher.install.FabricLoaderInstaller
+import dev.mineport.launcher.install.LoaderInstallers
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import dev.mineport.launcher.install.ForgeInstaller
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import dev.mineport.launcher.install.ForgeJvmRunner
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import dev.mineport.launcher.install.VersionInstaller
@@ -177,57 +176,6 @@ fun VersionInstallScreen(
                         return@launch
                     }
                     resolvedLoader = outcome.getOrNull()
-                } else if (loader == Loader.FORGE) {
-                    // 进程内 JVM 只能创建一次，classpath 建好就改不了。装 Forge 要往
-                    // classpath 里塞安装期工具，所以必须拿一台还没建过的 JVM。
-                    val existing = runCatching { JvmLauncher.nativeRuntimeVersion() }.getOrDefault("")
-                    if (existing.isNotBlank()) {
-                        error = "安装 Forge 需要一台干净的 JVM（当前进程的 JVM 已经建好了，classpath 改不了）。\n" +
-                            "请先从最近任务里划掉本应用，再回来重装。"
-                        return@launch
-                    }
-                    val runtimeRoot = File(context.filesDir, "runtime")
-                    stage = "准备运行时"
-                    withContext(Dispatchers.IO) { RuntimeStager.ensure(context, runtimeRoot) }
-                    val runtimeState = RuntimeStager.inspect(runtimeRoot)
-                    if (!runtimeState.libjvmPresent || !runtimeState.modulePresent) {
-                        error = "安装 Forge 需要内置运行时：缺 libjvm.so 或 lib/modules（" +
-                            runtimeRoot.absolutePath + "）"
-                        return@launch
-                    }
-                    val clientJar = File(context.filesDir, "versions/${version.id}/${version.id}.jar")
-                    // 先把实例落盘：下面那台 JVM 的 gameDir 指向它，属性建好后改不了。
-                    container.instanceStore.upsert(draft)
-                    val metrics = context.resources.displayMetrics
-                    val runner = ForgeJvmRunner(
-                        context = context,
-                        rootDir = context.filesDir,
-                        minecraftVersion = version.id,
-                        memoryMB = container.deviceProfile.recommendedMemoryMB,
-                        runtimeRoot = runtimeRoot,
-                        gameDir = File(context.filesDir, "instances/" + draft.gameDirName),
-                        playerName = draft.playerName,
-                        width = if (draft.resolutionWidth > 0) draft.resolutionWidth else metrics.widthPixels,
-                        height = if (draft.resolutionHeight > 0) draft.resolutionHeight else metrics.heightPixels,
-                        onStage = { stage = it }
-                    )
-                    val outcome = ForgeInstaller.install(
-                        rootDir = context.filesDir,
-                        installerUrl = ForgeInstaller.installerUrl(),
-                        minecraftClientJar = clientJar,
-                        onStage = { stage = it },
-                        runner = runner,
-                        onProgress = { done, total ->
-                            if (total > 0) fileProgress = done.toInt() to total.toInt()
-                        }
-                    )
-                    if (outcome.isFailure) {
-                        // 装失败别留半成品：实例一存在，首页就会把它当可启动版本。
-                        container.instanceStore.delete(draft.id)
-                        error = "Forge 安装失败：" + (outcome.exceptionOrNull()?.message ?: "未知错误")
-                        return@launch
-                    }
-                    resolvedLoader = ForgeInstaller.loaderVersion()
                 }
 
                 // 3) 落成版本记录。（Forge 分支为了给安装 JVM 一个稳定的 gameDir，
@@ -292,20 +240,17 @@ fun VersionInstallScreen(
                 trailing = if (loader == Loader.FABRIC) "更换 ›" else "点击选择 ›",
                 onClick = if (busy) null else ({ pickingLoader = true })
             )
-            val forgeSupported = version.id == ForgeInstaller.SUPPORTED_MINECRAFT
+            // Forge 的安装器已经清掉（重写入口见 install/LoaderInstaller.kt）。
+            // 这里按注册表判断，重写完成后这一行会自动变成「点击选择」，不用改 UI。
             PickRow(
                 title = "Forge",
-                detail = when {
-                    !forgeSupported -> "仅支持 " + ForgeInstaller.SUPPORTED_MINECRAFT
-                    loader == Loader.FORGE -> "已选 " + ForgeInstaller.SUPPORTED_FORGE
-                    else -> ForgeInstaller.SUPPORTED_FORGE + "（首发只做这一个版本）"
+                detail = if (LoaderInstallers.isSupported(Loader.FORGE, version.id)) {
+                    "点击选择"
+                } else {
+                    "暂未支持（重写中）"
                 },
-                trailing = when {
-                    !forgeSupported -> null
-                    loader == Loader.FORGE -> "已选 ›"
-                    else -> "点击选择 ›"
-                },
-                onClick = if (!forgeSupported || busy) null else ({ loader = Loader.FORGE; loaderId = null })
+                trailing = null,
+                onClick = null
             )
             PickRow(
                 title = "OptiFine",
@@ -322,7 +267,6 @@ fun VersionInstallScreen(
             Text(
                 when {
                     loader == Loader.FABRIC -> "将安装：原版 " + version.id + " + Fabric"
-                    loader == Loader.FORGE -> "将安装：原版 " + version.id + " + Forge " + ForgeInstaller.SUPPORTED_FORGE
                     else -> "将安装：原版 " + version.id
                 },
                 style = MaterialTheme.typography.bodySmall,

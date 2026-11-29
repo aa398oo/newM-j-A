@@ -341,29 +341,8 @@ must('选出 Fabric 就唤醒', versionInstallScreen, /motion\?\.play\(MotionInt
 mustNot('丝带不用渐变位图', propOverlay, /Bitmap|ImageBitmap/, '全 Canvas 矢量');
 // ── Forge 1.20.1 安装器（install_profile 驱动） ───────────
 const forgeInstaller = read('app/src/main/java/dev/mineport/launcher/install/ForgeInstaller.kt');
-must('Forge 只支持首发组合', forgeInstaller, /SUPPORTED_MINECRAFT = "1\.20\.1"[\s\S]{0,120}?SUPPORTED_FORGE = "47\.2\.0"/, '先把一个组合做穿，再铺开');
-must('Maven 坐标解析', forgeInstaller, /fun parseMaven\(raw: String\): MavenRef\?/, 'install_profile 里到处是 group:artifact:version[:classifier][@ext]');
-must('Maven 布局落盘', forgeInstaller, /val relativePath: String/, 'libraries/ 必须按 Maven 布局，JVM classpath 才能直拼');
-must('跳过 server processor', forgeInstaller, /private fun sideAllows\(sides: List<String>, side: String\): Boolean/, 'server 那几条只会白下载');
-must('processor 入口映射', forgeInstaller, /startsWith\("net\.minecraftforge:binarypatcher:"\) -> "net\.minecraftforge\.binarypatcher\.ConsoleTool"/, '4 个工具的入口名是 install_profile 之外的约定');
-must('data 坐标只算路径', forgeInstaller, /fun resolveDataVars\(/, 'PATCHED 这类是 processor 的输出，提前下载必然 404');
-must('args 里的输入才下载', forgeInstaller, /if \(a\.startsWith\("\["\) && a\.endsWith\("\]"\)\) need\(/, 'mcp_config 的 mappings zip 只出现在 args 里');
-must('Central 回退', forgeInstaller, /CENTRAL_MAVEN = "https:\/\/repo1\.maven\.org\/maven2\/"/, 'guava/commons-io 只在 Central');
-must('校验打补丁结果', forgeInstaller, /staged\.profile\.data\["PATCHED_SHA"\]/, '静默产出坏 jar 是最难查的失败模式');
-must('processor 失败即停', forgeInstaller, /if \(code != 0\) \{[\s\S]{0,600}?error\(/, '后面步骤依赖前面输出');
 // ---------- Forge 安装执行器（Android 侧） ----------
 const forgeJvm = read('app/src/main/java/dev/mineport/launcher/install/ForgeJvmRunner.kt');
-
-must('Forge processor 跑在进程内 JVM', forgeJvm, /class ForgeJvmRunner\([\s\S]{0,1800}?: ForgeInstaller\.ProcessorRunner/, 'install_profile 的 6 个工具要用 HotSpot 跑');
-must('Forge classpath 扫全量 libraries', forgeJvm, /walkTopDown\(\)[\s\S]{0,160}?extension\.equals\("jar"/, '安装期工具与运行时库位置由 profile 决定');
-must('Forge 复用游戏的 JVM 配置', forgeJvm, /useFclLwjgl = true/, '装完同一台 JVM 要能直接跑游戏');
-must('Forge processor 调 runMainClass', forgeJvm, /JvmLauncher\.runMainClass\(job\.mainClass/, '');
-must('Forge 安装前先解包运行时', versionInstallScreen, /RuntimeStager\.ensure\(context, runtimeRoot\)/, '没 libjvm 就跑不了 processor');
-must('Forge 安装拒绝复用脏 JVM', versionInstallScreen, /JvmLauncher\.nativeRuntimeVersion\(\)/, 'classpath 建好就改不了');
-must('Forge 安装走 ForgeInstaller.install', versionInstallScreen, /ForgeInstaller\.install\(/, '');
-must('Forge 行可选且写死首发版本', versionInstallScreen, /loader == Loader\.FORGE -> "已选 " \+ ForgeInstaller\.SUPPORTED_FORGE/, '');
-must('patched jar 路径可正推', forgeInstaller, /fun patchedJar\(rootDir: File\): File\?/, '启动 classpath 要先于 stage 引用它');
-must('installer 地址由常量拼出', forgeInstaller, /fun installerUrl\(\): String/, '');
 // ---------- Forge 启动路径 ----------
 const mcLauncher = read('app/src/main/java/dev/mineport/launcher/game/MinecraftLauncher.kt');
 const jvmLauncher = read('app/src/main/java/dev/mineport/launcher/jvm/JvmLauncher.kt');
@@ -377,24 +356,7 @@ must('未替换的占位符整条丢弃', mcLauncher, /filterNot \{ it\.contains
 must('JVM 规格接收额外参数', jvmLauncher, /val extraJvmArgs: List<String> = emptyList\(\)/, '');
 must('额外参数进 options', jvmLauncher, /addAll\(spec\.extraJvmArgs\)/, '');
 must('游戏启动透传 jvmArgs', gameActivity, /extraJvmArgs = plan\.jvmArgs/, '');
-must('patched jar 落到版本目录', forgeInstaller, /versions\/\$id"\).apply \{ mkdirs\(\) \}[\s\S]{0,700}?versionJar/, 'MinecraftLauncher 只认 versions/<id>/<id>.jar');
-must('安装 JVM 抄 Forge 的 jvm 参数', forgeJvm, /override fun attach\(staged: ForgeInstaller\.Staged\)/, '装完同一台 JVM 要能跑 Forge');
 // ---------- Forge 安装诊断 ----------
-must('processor 带序号', forgeInstaller, /data class ProcessorRun\([\s\S]{0,120}?val index: Int/, '日志文件按序号分开');
-must('失败时带输出尾部', forgeInstaller, /fun logTail\(index: Int\): String\? = null/, '实现方决定能不能给');
-must('输出尾部拼进报错', forgeInstaller, /--- 输出尾部 ---/, '退出码本身没法诊断');
-must('每个 processor 一份日志', forgeJvm, /forge-processor-" \+ job\.index/, 'jni_bridge 只写异常文本，分开存才不会互相覆盖');
-must('先建实例再装 Forge', versionInstall,
-  /container\.instanceStore\.upsert\(draft\)[\s\S]{0,1200}?ForgeJvmRunner\(/,
-  '安装 JVM 的 -Dfcl.game.dir 指向实例目录，属性建好后改不了');
-must('安装 JVM 用实例目录', versionInstall,
-  /gameDir = File\(context\.filesDir, "instances\/" \+ draft\.gameDirName\)/,
-  '装完复用同一台 JVM 进游戏，目录必须已经是这台实例的');
-must('装失败回滚实例记录', versionInstall, /instanceStore\.delete\(draft\.id\)/,
-  '实例一存在首页就当成可启动版本');
-must('runner 可接收实例目录与身份', forgeJvm,
-  /private val gameDir: File = File\(rootDir, "instances\/forge-install"\)[\s\S]{0,200}?private val playerName: String/,
-  '默认值只是兜底，真实调用要传实例的');
 
 // ---------- UX-16 封面：等距命令方块 ----------
 must('封面内立等距方块', home,
@@ -410,12 +372,6 @@ must('封面方块带主色材质', home,
   /material = 0\.55f[\s\S]{0,160}?scale = 0\.62f/,
   'material=0.55 让方块带一半主色，跟渐变封面呼应');
 // ---------- Forge 重试不重下 ----------
-must('库已落盘则跳过', forgeInstaller,
-  /if \(target\.isFile && target\.length\(\) > 0L\) return Result\.success\(Unit\)/,
-  'FileDownloader 只在给 sha1 时判已存在，库没有全量 sha1');
-must('安装器已下则复用', forgeInstaller,
-  /if \(installer\.isFile && installer\.length\(\) > 0L\) \{[\s\S]{0,200}?复用已下载的 Forge 安装器/,
-  '5.9MB 重试没必要重拉');
 // ---------- 内容分类：只看已装 ----------
 must('已装数量就地汇总', contentTab, /val installedHere = remember\(hits, installedTick, kind, instanceDir\)/,
   'Modrinth 没有 installed 维度，只能在当前页结果里数');
@@ -469,21 +425,6 @@ must('个性化页列预设', personalize, /ThemePackStore\.presets\(\)\.forEach
 must('预设先校验再应用', personalize, /val reason = ThemePackStore\.problem\(pack\)[\s\S]{0,240}?ThemePackStore\.apply\(pack, prefs, padPrefs\)/, '坏预设不能半应用');
 must('预设应用后刷新 HUD 镜像', personalize, /已应用预设：[\s\S]{0,120}?onApplied\(\)/, '轮盘尺寸/透明度改了要同步本地镜像');
 // ---------- Forge 版本目录名必须与实例记录一致 ----------
-must('Forge 目录名用 loaderVersion', forgeInstaller,
-  /val id = loaderVersion\(\)\s*\n\s*val dir = File\(rootDir, "versions\/\$id"\)/,
-  '目录名与实例上的 loaderVersion 不一致，启动时必报未安装');
-must('Forge json 的 id 同步改写', forgeInstaller,
-  /JsonPrimitive\(id\)\)\)\.toString\(\)/,
-  'inheritsFrom 链里出现两个不同 id 会让版本查找错位');
-must('安装期 JVM 也用同一 id', forgeJvm,
-  /val id = ForgeInstaller\.loaderVersion\(\)/,
-  '安装期与运行期的 ${version_name} 必须一致，否则 ignoreList 对不上');
-must('旧版目录可兜底找回', forgeInstaller,
-  /fun resolveInstalledId\(rootDir: File, minecraftVersion: String\): String\?/,
-  'alpha 期间装过的人目录名是官方 id，不能让他们卡死');
-must('启动前兜底一次', gameActivity,
-  /resolveInstalledId\(filesDir, instance\.minecraftVersion\) \?: launchVersionId/,
-  '只有目录不存在时才兜底，正常路径不受影响');
 // ---------- 版本列表标「已装」 ----------
 must('版本列表算已装集合', downloads,
   /val installedVersionIds: Set<String> = remember\(versionsTick\)/,
@@ -519,10 +460,6 @@ must('缺库不再静默跳过',
   mcLauncher,
   /val missing = mutableListOf<String>\(\)[\s\S]{0,1200}?else missing \+= path/,
   'classpath 少一个 jar 就是 NoClassDefFoundError 黑屏，没有任何提示');
-must('Forge 启动前拦缺库',
-  mcLauncher,
-  /missing\.isNotEmpty\(\) && mainClass\.contains\("bootstraplauncher"[\s\S]{0,400}?Result\.failure/,
-  'Forge 主类链要求 classpath 完整，缺库必须说清楚而不是黑屏');
 must('首次启动有进度提示',
   gameActivity,
   /private fun showSplash\(text: String\)[\s\S]{0,700}?0xFF0E1116/,

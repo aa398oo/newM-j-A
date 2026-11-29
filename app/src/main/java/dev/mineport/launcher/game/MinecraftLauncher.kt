@@ -94,57 +94,19 @@ object MinecraftLauncher {
             @Suppress("UNUSED_PARAMETER")
             val ignoredNativesDir = nativesDir
 
-            // Forge 的主类是一串启动器，classpath 不完整会直接抛错；原版缺库可能是
-            // Android 上用不上的平台库，交给运行时自己决定，这里只对 Forge 硬拦。
-            if (missing.isNotEmpty() && mainClass.contains("bootstraplauncher", ignoreCase = true)) {
-                return@withContext Result.failure(
-                    IllegalStateException(
-                        "Forge 启动缺少 " + missing.size + " 个库（安装可能没跑完，重装一次试试）：" +
-                            missing.take(3).joinToString("，")
-                    )
-                )
-            }
+            // 缺库不在这里拦：Android 上用不上的平台库很常见，硬拦会把能启动的判死。
 
             val args = buildArgs(chain, versionId, playerName, gameDir, assetsDir, account)
             val jvmArgs = buildJvmArgs(chain, versionId, librariesDir)
-            // 2026-11-29 关键：JNI 的 JNI_CreateJavaVM 不认 --module-path（那是 java 启动器的
-            // 选项，ignoreUnrecognized=TRUE 时会被静默丢掉），所以 boot layer 里没有
-            // org.objectweb.asm.* 这些模块，BootstrapLauncher 解析 nashorn 时就 FindException。
-            // 解法：BootstrapLauncher 建 layer 时用的是 JarModuleFinder.of(legacyClassPath 的
-            // SecureJar)，也就是 java.class.path —— 把这些 module-path jar 也塞进 classpath，
-            // 它就能把它们当成模块发现。--module-path= 仍留着（对 JVM 无害，也可能未来生效）。
-            val moduleJars = jvmArgs
-                .filter { it.startsWith("--module-path=") }
-                .flatMap { it.removePrefix("--module-path=").split(File.pathSeparator) }
-                .map { File(it) }
-                .filter { it.isFile }
-            // 不去重：JarModuleFinder 按 SecureJar 列表建模块表，重复项无害，
-            // 但如果这里把 module jar 去重掉（它已经在 classPath 里），
-            // BootstrapLauncher 反而可能拿不到它——保持顺序稳定地全部塞进去。
-            //
-            // 2026-11-29：nashorn-core 曾经从 classpath 摘掉过一阵子。
-            // 当时它 requires org.objectweb.asm.util，而 ASM 那几个 jar 里带具名
-            // module-info.class，JarModuleFinder 读不出来 → 整个 layer 解析失败：
-            //   FindException: Module org.objectweb.asm.util not found,
-            //   required by org.openjdk.nashorn
-            // 现在 ASM 已经被 JarModuleFixer 统一转成自动模块（org.objectweb.asm.*），
-            // 这个 requires 能满足了；反过来 Forge 的启动脚本用
-            // NashornScriptEngineFactory，摘掉它就 NoClassDefFoundError。
-            // 所以这里不再过滤 nashorn —— 让它作为真模块（jar 里有 module-info）参与解析。
-            // 2026-11-29：必须按绝对路径去重。asm 那 5 个 jar 既在 classPath（版本库）
-            // 又在 moduleJars（Forge 的 -p 参数）里，重复出现会让 JarModuleFinder 建出
-            // 两个同名模块，Configuration.resolveAndBind 直接找不到模块。
+            // classpath = 版本库的 jar + 每层 version.json 的 libraries。
             val seenPaths = HashSet<String>()
-            val fullClassPath = (classPath + moduleJars)
-                .filter { seenPaths.add(it.absolutePath) }
+            val fullClassPath = classPath.filter { seenPaths.add(it.absolutePath) }
+
             android.util.Log.i(
                 "MineportGame",
                 "plan: lwjgl=" + fullClassPath.filter { it.path.contains("lwjgl") }.joinToString(",") { it.name } +
                     " | asm=" + fullClassPath.filter { it.path.contains("ow2/asm") }.joinToString(",") { it.name } +
                     " | mainClass=" + mainClass + " jars=" + fullClassPath.size +
-                    " moduleJars=" + moduleJars.size +
-                    " asmJars=" + moduleJars.count { it.name.contains("asm") } +
-                    " hasBootstrap=" + fullClassPath.any { it.name.contains("bootstraplauncher") } +
                     " jvmArgs=" + jvmArgs.size +
                     " opens=" + jvmArgs.filter { it.startsWith("--add-opens") }
             )

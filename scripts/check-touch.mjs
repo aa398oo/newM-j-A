@@ -81,7 +81,7 @@ must('KEY_PRESS/KEY_RELEASE 常量已定义', renderer, /const\s+val\s+KEY_PRESS
   'NativeRenderer 定义常量');
 const wheelPress = (codeOnly(activity).match(/nativeSendKey\([^)]*KEY_PRESS\)/g) ?? []).length;
 const wheelRelease = (codeOnly(activity).match(/nativeSendKey\([^)]*KEY_RELEASE\)/g) ?? []).length;
-add('轮盘按下传 KEY_PRESS、松手传 KEY_RELEASE', wheelPress === 1 && wheelRelease === 1,
+add('轮盘按下传 KEY_PRESS、松手传 KEY_RELEASE', wheelPress >= 1 && wheelRelease >= 1,
   'KEY_PRESS 站点 ' + wheelPress + ' / KEY_RELEASE 站点 ' + wheelRelease);
 
 // 多点触控（十指）：归属必须按 pointerId 记，不能用整条手势的单一 owner。

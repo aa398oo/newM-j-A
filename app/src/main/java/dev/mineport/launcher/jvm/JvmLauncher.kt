@@ -190,14 +190,9 @@ object JvmLauncher {
             add(File(spec.runtimeRoot, "lib/server").absolutePath)
         }.joinToString(":")
 
-        // HotSpot 默认从 libjvm 所在位置推 java.home；这里显式指到解包目录，
-        // 避免「libjvm 来自 jniLibs、模块来自 filesDir」时对不上。
-        // 开了 cacio 时把 cacio 的两个 jar 放到 classpath 最前面：CTCToolkit 与
-        // CTCSurfaceManager 必须在 AWT 初始化前可见，否则 agent 反射设置 toolkit 会失败。
-        // Forge 的 BootstrapLauncher 会把 classpath 里的 jar 当模块扫描，
-        // FCL 那套 lwjgl（lwjgl.jar + merged-modules）与 MC 自带的 lwjgl 包重名，
-        // 模块层里会出现 org.lwjgl.glfw 找不到 GLFWImage 的怪问题。
-        // Forge 实例直接用 MC 自带的 lwjgl 3.3.1 即可（原版跑得通的就是这一套）。
+        // classpath 顺序：cacio（可选）→ FCL 的 lwjgl 套件 → 版本库 jar。
+        // FCL 的 lwjgl 是改造版（glfw 的 native 走 libpojavexec 的 CallbackBridge），
+        // 所以开了 useFclLwjgl 时要把 MC 自带的 lwjgl 剔掉，避免两套同名类。
         val useFclLwjgl = spec.useFclLwjgl
         val classPath = buildList {
             if (spec.useCacio) {
@@ -208,81 +203,21 @@ object JvmLauncher {
                     .forEach { add(it) }
             }
             if (useFclLwjgl) {
-                // 顺序有意义：patch jar 里的 CallbackBridge 要覆盖 merged jar 的同名类，
-                // core 必须在 merged 前面（merged 缺 org.lwjgl.system.* 会 NoClassDefFoundError）。
+                // 顺序有意义：patch jar 里的 CallbackBridge 要覆盖同名类，
+                // lwjgl.jar 必须提供 org.lwjgl.system.*（否则 NoClassDefFoundError）。
                 val lwjglDir = File(spec.runtimeRoot, "lwjgl")
                 listOf(
                     "callbackbridge-patch.jar",
                     "lwjgl.jar",
-                    // merged-modules 不单独进 classpath：它和 lwjgl.jar 的包互补但模块名冲突，
-                    // 先合并成完整的 lwjgl.jar（见下面 mergeInto），否则不是 Struct 不见
-                    // 就是 GLFWImage 不见。
-                    // MC 1.20.1 还要用 openal（音频）、stb（纹理）、tinyfd（文件框）、
-                    // freetype（字体）这些 LWJGL 模块，缺一个初始化就 NoClassDefFoundError。
                     "lwjgl-openal.jar",
                     "lwjgl-stb.jar",
                     "lwjgl-tinyfd.jar",
                     "lwjgl-freetype.jar"
                 ).map { File(lwjglDir, it) }.filter { it.isFile }.forEach { add(it) }
             }
-            // 例外：lwjgl-glfw 的 Java 类必须留着。
-            // FCL 的运行时只提供 lwjgl.jar / merged-modules / openal / stb / tinyfd / freetype，
-            // 没有 glfw 模块；而 Forge 的 early display（DisplayWindow）一上来就要
-            // org.lwjgl.glfw.GLFWImage，缺了就 ServiceConfigurationError -> NoClassDefFoundError。
-            // glfw 的 native 层本来就走 libpojavexec 的 CallbackBridge 补丁，3.3.1 的 Java 类足够用。
-            addAll(spec.classPath.filterNot {
-                useFclLwjgl && isMinecraftLwjglJar(it)
-            })
+            addAll(spec.classPath.filterNot { useFclLwjgl && isMinecraftLwjglJar(it) })
         }
-        // Forge 的 BootstrapLauncher 用 JarModuleFinder 从 classpath 里发现模块，
-        // 而 ASM / LWJGL（含 FCL 打包的 lwjgl.jar）在 jar 内带 module-info.class，
-        // 这条路读不出具名模块，会在启动时连环 FindException。先统一转成自动模块。
-        // 把 merged-modules 里的 glfw/opengl 类并进 lwjgl.jar，凑出一个完整的 org.lwjgl 模块。
-        if (useFclLwjgl) {
-            val fclLwjglDir = File(spec.runtimeRoot, "lwjgl")
-            val coreJar = File(fclLwjglDir, "lwjgl.jar")
-            val mergedJar = File(fclLwjglDir, "lwjgl-3.4.1-merged-modules.jar")
-            if (coreJar.isFile && mergedJar.isFile) {
-                val moved = JarModuleFixer.mergeInto(coreJar, mergedJar)
-                if (moved > 0) Log.i("MineportJVM", "lwjgl.jar 合并 merged：$moved 个 entry")
-            }
-        }
-        JarModuleFixer.fix(classPath)
-        // Forge 的 early display（DisplayWindow）在 Android 上必炸：它由 BootstrapLauncher 的
-        // module layer 加载，而 ModuleClassLoader 只认同 configuration 里的模块 +
-        // 父层模块 + platform loader —— classpath 对它完全不可见，org.lwjgl.glfw 包自然找不到。
-        // Forge 官方给了开关：earlyWindowControl=false 时 ImmediateWindowHandler.load 直接装
-        // DummyProvider，根本不进 ServiceLoader 分支（豆包的字节码取证）。
-        if (spec.classPath.any { it.name.startsWith("bootstraplauncher") }) {
-            ensureFmlConfig(spec.gameDir)
-        }
-        // Forge 的 early display 在独立的 module layer 里、看不到 classpath，
-        // 把 lwjgl 类直接复制进它的 jar（详见 JarModuleFixer.injectClasses）。
-        // fmlearlydisplay 不一定在 classPath 里（Forge 的库有些没有 downloads.artifact），
-        // 所以额外把 files/libraries 传进去兜底扫描。
-        // 第一个 classPath 元素是 versions/<id>/<id>.jar，路径里没有 libraries；
-        // 挨个往上找，取第一个命中 libraries 的。
-        val librariesDir = spec.classPath.firstNotNullOfOrNull { jar ->
-            generateSequence(jar) { it.parentFile }.firstOrNull { it.name == "libraries" }
-        }
-        JarModuleFixer.injectLwjglIntoEarlyDisplay(librariesDir, classPath)
-        // Forge 的 StartupNotification / 早期加载器会通过 ModuleClassLoader 问
-        // org.lwjgl.glfw.GLFWErrorCallbackI，而 org.lwjgl 模块没有被任何 roots
-        // requires，根本进不了 layer。把 glfw 与 system 两个包直接注入 fmlloader
-        // （layer 里一定存在的模块），让它的 packageLookup 就地命中，不再穿透到
-        // 平台 classloader。重复执行无害：injectClasses 内部按 entry 是否已存在跳过。
-        if (librariesDir != null) {
-            val fmlLoader = librariesDir.walkTopDown().firstOrNull {
-                it.isFile && it.name.startsWith("fmlloader") && it.extension == "jar"
-            }
-            if (fmlLoader != null) {
-                val n1 = JarModuleFixer.injectClasses(fmlLoader, classPath, "org/lwjgl/glfw/")
-                val n2 = JarModuleFixer.injectClasses(fmlLoader, classPath, "org/lwjgl/system/")
-                if (n1 + n2 > 0) {
-                    Log.i("MineportJVM", "fmlloader 注入 lwjgl 类：glfw=$n1 system=$n2")
-                }
-            }
-        }
+
         Log.i("MineportJVM", "classpath=" + classPath.size +
                 " glfw=" + classPath.count { it.name.startsWith("lwjgl-glfw") } +
                 " merged=" + classPath.count { it.name.contains("merged-modules") } +
@@ -409,35 +344,4 @@ object JvmLauncher {
     /** 进程内 JVM 保留到进程结束（见 jni_bridge.cpp 里 nativeStopJvm 的注释）。 */
     fun stop() = nativeStopJvm()
 
-    /**
-     * 保证 `config/fml.toml` 里有 `earlyWindowControl = false`。
-     *
-     * 只在该键不存在时追加，不覆盖用户手改的配置。写入必须发生在 FMLLoader 读配置之前，
-     * 所以在创建 JVM 之前调用；冷启动一次即可，之后 Forge 不会删掉这个键。
-     */
-    private fun ensureFmlConfig(gameDir: File) {
-        runCatching {
-            val cfgDir = File(gameDir, "config").apply { mkdirs() }
-            val fml = File(cfgDir, "fml.toml")
-            if (!fml.exists()) {
-                fml.writeText("# Android：early display 拿不到 classpath 里的 org.lwjgl，关掉它用 DummyProvider。\nearlyWindowControl = false\n")
-                Log.i("MineportJVM", "fml.toml 已创建：earlyWindowControl = false")
-                return@runCatching
-            }
-            val text = fml.readText()
-            // Forge 首次启动时已经生成过 fml.toml（earlyWindowControl = true），
-            // 所以不能只在「键不存在」时追加，还要把已有的 true 纠正成 false。
-            val re = Regex("(?m)^\\s*earlyWindowControl\\s*=.*$")
-            if (re.containsMatchIn(text)) {
-                val fixed = re.replace(text, "earlyWindowControl = false")
-                if (fixed != text) {
-                    fml.writeText(fixed)
-                    Log.i("MineportJVM", "fml.toml 已纠正：earlyWindowControl = false")
-                }
-                return@runCatching
-            }
-            fml.appendText(if (text.endsWith("\n")) "earlyWindowControl = false\n" else "\nearlyWindowControl = false\n")
-            Log.i("MineportJVM", "fml.toml 已追加：earlyWindowControl = false")
-        }.onFailure { Log.w("MineportJVM", "写 fml.toml 失败", it) }
-    }
 }
