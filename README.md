@@ -3,6 +3,18 @@
 目标：在安卓上做一个**性能可调、启动稳定、交互现代**的 Minecraft 启动器。
 与上游 FCL 的关系是「复用 JVM 层、重写壳与渲染」。
 
+## 战略与「暂时不做」
+
+主线战略见 [`docs/战略-研发路线图.md`](docs/战略-研发路线图.md)，技术细节见
+[`docs/路线C-GL33直通层.md`](docs/路线C-GL33直通层.md)。三条硬决策（2026-11-29 定）：
+
+1. **短期不修 Forge**。Forge 1.20.1 已能装、能启动到 `BootstrapLauncher`，但卡在 module layer
+   看不到 `org.lwjgl`（`GLFWErrorCallbackI` 找不到）；这一关要改 Forge 的引导器，成本高、收益窄，
+   **后置到第三阶段（Beta 之后）**。现在集中火力：原版 + Fabric + Sodium/Iris。
+2. **不做 Zink**。需要自编 ARM64 Turnip，社区实测 15–30fps，性价比不如直通层。
+3. **不继续深挖 GL4ES**。它上限 GL 2.1，跑不了需要 GL 3.3 的光影，只作为保底后端保留。
+
+
 ## 现在能做什么
 
 - 编译出 APK（需要 Android SDK + NDK 27；本机没有 SDK 时走 `.github/workflows/android-debug.yml` 云构建）
