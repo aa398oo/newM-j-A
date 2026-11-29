@@ -131,25 +131,20 @@ object JvmLauncher {
      */
     private fun installNetStub(context: Context, runtimeRoot: File): Boolean {
         val target = File(runtimeRoot, "lib/libnet.so")
-        if (target.isFile && target.length() > 0L) return true
-        target.parentFile?.mkdirs()
-        // assets/runtime 里本来就带了一份真的 libnet.so（约 99KB），但解包时漏了它。
-        // 先直接从这里读，比 APK 里的最小桩完整得多。
-        runCatching {
-            context.assets.open("runtime/lib/libnet.so").use { input ->
-                target.outputStream().use { out -> input.copyTo(out) }
-            }
-            Log.i("MineportJVM", "libnet.so 已从 assets 解出：" + target.absolutePath + " (" + target.length() + " 字节)")
-            return true
-        }.onFailure { Log.w("MineportJVM", "assets 里没有 libnet.so，改用 APK 里的桩", it) }
+        // 2026-11-29 改：必须用我们自己的桩，不能用 JRE 自带的 libnet.so。
+        // JRE 那份是 Linux 版，没有 bionic 的 reuseport_available()，
+        // 而 libnio.so 引用了它 → UnsatisfiedLinkError，boot layer 直接起不来。
+        // 桩（app/src/main/cpp/net_stub.c）导出了 reuseport_available() 返回 0。
         val src = File(context.applicationInfo.nativeLibraryDir ?: return false, "libnet.so")
         if (!src.isFile) {
-            Log.w("MineportJVM", "libnet.so 桩也没打进 APK：" + src.absolutePath)
+            Log.w("MineportJVM", "libnet.so 桩没打进 APK：" + src.absolutePath)
             return false
         }
+        if (target.isFile && target.length() == src.length()) return true
+        target.parentFile?.mkdirs()
         return runCatching {
             src.copyTo(target, overwrite = true)
-            Log.i("MineportJVM", "libnet.so 桩已补：" + target.length() + " 字节")
+            Log.i("MineportJVM", "libnet.so 桩已覆盖：" + target.absolutePath + " (" + target.length() + " 字节)")
             true
         }.getOrElse {
             Log.w("MineportJVM", "补 libnet.so 失败", it)
@@ -224,6 +219,10 @@ object JvmLauncher {
             }
             addAll(spec.classPath.filterNot { spec.useFclLwjgl && isMinecraftLwjglJar(it) })
         }
+        // Forge 的 BootstrapLauncher 用 JarModuleFinder 从 classpath 里发现模块，
+        // 而 ASM / LWJGL（含 FCL 打包的 lwjgl.jar）在 jar 内带 module-info.class，
+        // 这条路读不出具名模块，会在启动时连环 FindException。先统一转成自动模块。
+        JarModuleFixer.fix(classPath)
 
         val options = buildList {
             // Android 上起 HotSpot 的三件必做项，缺任何一个 JNI_CreateJavaVM 都返回 -1：

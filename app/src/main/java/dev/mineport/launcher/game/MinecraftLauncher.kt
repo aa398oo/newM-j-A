@@ -107,14 +107,46 @@ object MinecraftLauncher {
 
             val args = buildArgs(chain, versionId, playerName, gameDir, assetsDir, account)
             val jvmArgs = buildJvmArgs(chain, versionId, librariesDir)
+            // 2026-11-29 关键：JNI 的 JNI_CreateJavaVM 不认 --module-path（那是 java 启动器的
+            // 选项，ignoreUnrecognized=TRUE 时会被静默丢掉），所以 boot layer 里没有
+            // org.objectweb.asm.* 这些模块，BootstrapLauncher 解析 nashorn 时就 FindException。
+            // 解法：BootstrapLauncher 建 layer 时用的是 JarModuleFinder.of(legacyClassPath 的
+            // SecureJar)，也就是 java.class.path —— 把这些 module-path jar 也塞进 classpath，
+            // 它就能把它们当成模块发现。--module-path= 仍留着（对 JVM 无害，也可能未来生效）。
+            val moduleJars = jvmArgs
+                .filter { it.startsWith("--module-path=") }
+                .flatMap { it.removePrefix("--module-path=").split(File.pathSeparator) }
+                .map { File(it) }
+                .filter { it.isFile }
+            // 不去重：JarModuleFinder 按 SecureJar 列表建模块表，重复项无害，
+            // 但如果这里把 module jar 去重掉（它已经在 classPath 里），
+            // BootstrapLauncher 反而可能拿不到它——保持顺序稳定地全部塞进去。
+            //
+            // 2026-11-29：nashorn-core 必须排除。它是自动模块，module-info 里
+            // requires org.objectweb.asm.util；而 JarModuleFinder 建表时对 ASM 那几个
+            // 具名模块（asm-util 有 module-info.class）无法解析出模块，于是整个 layer
+            // 解析失败：FindException: Module org.objectweb.asm.util not found,
+            // required by org.openjdk.nashorn。nashorn 只在游戏跑 JS 脚本时才用得到
+            // （Forge 启动路径不需要），把它从模块发现里摘掉最省事。
+            // 2026-11-29：必须按绝对路径去重。asm 那 5 个 jar 既在 classPath（版本库）
+            // 又在 moduleJars（Forge 的 -p 参数）里，重复出现会让 JarModuleFinder 建出
+            // 两个同名模块，Configuration.resolveAndBind 直接找不到模块。
+            val seenPaths = HashSet<String>()
+            val fullClassPath = (classPath + moduleJars)
+                .filter { seenPaths.add(it.absolutePath) }
+                .filterNot { it.name.contains("nashorn", ignoreCase = true) }
             android.util.Log.i(
                 "MineportGame",
-                "plan: mainClass=" + mainClass + " jars=" + classPath.size +
-                    " hasBootstrap=" + classPath.any { it.name.contains("bootstraplauncher") } +
+                "plan: lwjgl=" + fullClassPath.filter { it.path.contains("lwjgl") }.joinToString(",") { it.name } +
+                    " | asm=" + fullClassPath.filter { it.path.contains("ow2/asm") }.joinToString(",") { it.name } +
+                    " | mainClass=" + mainClass + " jars=" + fullClassPath.size +
+                    " moduleJars=" + moduleJars.size +
+                    " asmJars=" + moduleJars.count { it.name.contains("asm") } +
+                    " hasBootstrap=" + fullClassPath.any { it.name.contains("bootstraplauncher") } +
                     " jvmArgs=" + jvmArgs.size +
                     " opens=" + jvmArgs.filter { it.startsWith("--add-opens") }
             )
-            Result.success(LaunchPlan(mainClass, classPath, args, nativesDir, jvmArgs))
+            Result.success(LaunchPlan(mainClass, fullClassPath, args, nativesDir, jvmArgs))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -271,13 +303,14 @@ object MinecraftLauncher {
             if ((arg == "-p" || arg == "--module-path") && i + 1 < substituted.size) {
                 // BootstrapLauncher 用 module path 建它自己的 layer（org.openjdk.nashorn
                 // 依赖 org.objectweb.asm.commons）。丢掉 -p 会直接 FindException。
-                // 但 --add-modules 不能传：那会让 boot layer 提前解析全部模块，
-                // 而这台裁剪 JRE 缺 libnet.so，解析到 java.naming 就 abort。
-                // 用 -D 而不是 --module-path=：JVM 创建时若带 module path 会去解析
-                // boot layer 的模块，这台裁剪 JRE 缺 libnet.so，解析到 java.naming
-                // 就 UnsatisfiedLinkError 直接 abort。而 BootstrapLauncher 只是读
-                // jdk.module.path 这个属性自己建 layer —— 属性传法正好绕开解析。
-                glued += "-Djdk.module.path=" + substituted[i + 1]
+                // 但 --add-modules 不能传：那会让 boot layer 提前解析全部模块。
+                // 2026-11-29 修：必须用真正的 --module-path= 而不是 -Djdk.module.path=。
+                // 后者会被 HotSpot 直接无视（日志 "Ignoring system property options whose
+                // names match the '-Djdk.module.*'"），BootstrapLauncher 读不到 module path，
+                // 建 layer 时就 FindException: Module org.objectweb.asm.util not found。
+                // 之前不敢用 --module-path 是因为 boot layer 解析 java.naming 时缺 libnet.so
+                // 会 abort；那条已经由 JvmLauncher.installNetStub() 解出 assets 里的真库修掉。
+                glued += "--module-path=" + substituted[i + 1]
                 i += 2
             } else if (arg in DROP_WITH_VALUE) {
                 // -p / --add-modules / --add-exports 在这台裁剪 JRE 上有害：
@@ -287,12 +320,22 @@ object MinecraftLauncher {
                 // BootstrapLauncher 自己用 -DlibraryDirectory 建 layer，不需要 JVM 的 module path。
                 i += 2
             } else if (arg == "--add-opens" && i + 1 < substituted.size) {
-                // Forge 的 target 是 cpw.mods.securejarhandler（运行期才定义的模块），
-                // JVM 启动时它还不存在，这条会被静默忽略。调用方其实是 unnamed module，
-                // 所以把 target 换成 ALL-UNNAMED 才有用；同时改成 HotSpot 认的等号形式。
+                // 必须改成 HotSpot 认的等号形式（--add-opens=A/B=T）。
+                // 2026-11-29 修：target 不能一律换成 ALL-UNNAMED。Forge 的调用方是
+                // 具名模块 cpw.mods.securejarhandler，报错原文是
+                //   does not "opens java.lang.invoke" to module cpw.mods.securejarhandler
+                // 只给 ALL-UNNAMED 覆盖不到它。两条都发：原 target + ALL-UNNAMED。
                 val value = substituted[i + 1]
                 val head = value.substringBeforeLast('=', value)
-                glued += "--add-opens=" + head + "=ALL-UNNAMED"
+                glued += "--add-opens=" + value
+                if (!value.endsWith("=ALL-UNNAMED")) glued += "--add-opens=" + head + "=ALL-UNNAMED"
+                i += 2
+            } else if ((arg == "--add-modules" || arg == "--add-exports") && i + 1 < substituted.size) {
+                // 2026-11-29 改：以前丢弃这两条，因为 --add-modules=ALL-MODULE-PATH 会让
+                // boot layer 解析 java.naming，而这台裁剪 JRE 缺可用的 libnet.so 会 abort。
+                // libnet 桩补全后这条路通了，而且 Forge 的 --add-opens=…=cpw.mods.securejarhandler
+                // 只有在该模块进了 boot layer（靠 ALL-MODULE-PATH）时才生效。
+                glued += arg + "=" + substituted[i + 1]
                 i += 2
             } else {
                 glued += arg
