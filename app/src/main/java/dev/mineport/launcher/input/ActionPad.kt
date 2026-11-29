@@ -339,6 +339,83 @@ class ActionPad(
         onBindingsChange?.invoke(slots)
     }
 
+    /**
+     * 编辑态选中某个槽位（高亮 + 露出尺寸手柄）。
+     *
+     * 交互从「点一下直接弹改键面板」改成「点一下选中、再点一下弹面板」——借鉴 FCL：
+     * 选中之后才谈得上「拖动它」「拉手柄改大小」，一步到底会让这三个动作抢同一个手势。
+     */
+    fun selectSlot(index: Int) {
+        editSlot = if (index in slots.indices) index else -1
+        markTouch()
+    }
+
+    /** 选中槽位右下角那个尺寸手柄的圆心（45° 方向，半径外 6dp 处）。 */
+    fun handleCenterOnScreen(
+        screenW: Int,
+        screenH: Int,
+        centerX: Float,
+        centerY: Float,
+        index: Int,
+    ): Pair<Float, Float> {
+        val (sx, sy) = slotCenterOnScreen(screenW, screenH, centerX, centerY, index)
+        val r = slotSizePx(screenW, screenH, index) / 2f
+        val k = r * 0.7071f + r * 0.18f
+        return (sx + k) to (sy + k)
+    }
+
+    /** 点是否落在尺寸手柄上。手柄比键小得多，给它额外的 slop 才好按。 */
+    fun hitHandle(
+        screenW: Int,
+        screenH: Int,
+        centerX: Float,
+        centerY: Float,
+        x: Float,
+        y: Float,
+        index: Int,
+        slopPx: Float,
+    ): Boolean {
+        if (index !in slots.indices) return false
+        val (hx, hy) = handleCenterOnScreen(screenW, screenH, centerX, centerY, index)
+        val dx = x - hx
+        val dy = y - hy
+        return dx * dx + dy * dy <= slopPx * slopPx
+    }
+
+    /**
+     * 按「直径变化量（px）」调某个键的大小，内部换算成千分比。
+     *
+     * 用直径增量而不是绝对尺寸：手柄被按住后手指移动多少，直径就变多少的 [factor] 倍，
+     * 手感是「跟着手指走」而不是「瞬间跳到手指位置」。
+     */
+    fun resizeSlotByPx(
+        index: Int,
+        startDiameterPx: Float,
+        deltaPx: Float,
+        screenW: Int,
+        screenH: Int,
+    ) {
+        if (index !in slots.indices) return
+        val shortSide = minOf(screenW, screenH).toFloat()
+        if (shortSide <= 0f) return
+        val target = (startDiameterPx + deltaPx).coerceIn(
+            shortSide * MIN_SIZE_PERMILLE / 1000f,
+            shortSide * MAX_SIZE_PERMILLE / 1000f,
+        )
+        resizeSlot(index, (target / shortSide * 1000f).roundToInt())
+    }
+
+    /** 把所有键的位置与大小恢复默认（环形 + 默认直径），用于「布局拖乱了」的兜底。 */
+    fun resetLayout() {
+        val next = slots.map {
+            it.copy(nx = Float.NaN, ny = Float.NaN, permilleX = -1, permilleY = -1, sizePermille = 0)
+        }
+        slots = next
+        editSlot = -1
+        markTouch()
+        onBindingsChange?.invoke(next)
+    }
+
     /** 把槽位位置恢复成默认环形。 */
     fun resetSlotPosition(index: Int) {
         if (index !in slots.indices) return

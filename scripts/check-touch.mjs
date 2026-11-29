@@ -242,7 +242,7 @@ must('位置进 json', read('app/src/main/java/dev/mineport/launcher/input/PadPr
 must('老存档缺字段给 NaN', read('app/src/main/java/dev/mineport/launcher/input/PadPrefs.kt'), /has\("nx"\)\) obj\.optDouble\("nx", Double\.NaN\)/, '旧 json 没有 nx，不能当 0 处理（会全挤到中心）');
 must('绘制按归一化定位', read('app/src/main/java/dev/mineport/launcher/input/ActionWheel.kt'), /center\.x \+ action\.nx \* radius/, '画的位置必须和命中判定同一套公式');
 
-const failed = checks.filter((c) => !c.ok);
+
 // ---- 自定义按键（改键面板 / 键池 / 每帧日志限流） ----
 must('键池覆盖移动与界面', actionPad, /"前进"[\s\S]{0,600}"玩家列表"/, '只有 8 个默认槽的循环切换不够用');
 must('键池包含快捷栏十键', actionPad, /49, "1"[\s\S]{0,700}48, "0"/, '数字键是换物品栏最常用的');
@@ -254,6 +254,32 @@ must('选完立刻落盘', activity, /actionPad\.bind\(pickSlot, picked\)/, 'bin
 must('触摸日志默认关闭', host, /const val TRACE_ENABLED = false/, '每 MOVE 一次 appendText 等于 UI 线程做磁盘 I/O，表现为视角抽动');
 must('指针日志限流', jni, /ptrLogCount\.fetch_add\(1\) % 120/, '每帧一条 LOGI 会把 logcat 打爆');
 must('pending 诊断限流', jni, /pendLogCount\.fetch_add\(1\) % 240/, '同上');
+
+// ---- FCL 借鉴第二轮：尺寸手柄 + 选中后再点才改键 ----
+const overlay = read('app/src/main/java/dev/mineport/launcher/input/ActionOverlay.kt');
+must('尺寸手柄挂在选中键上', overlay,
+  /editing && index == pad\.editSlot[\s\S]{0,400}?handleCenterOnScreen/,
+  '八个键都挂手柄会挤成一团，也分不清在拖哪个');
+must('手柄里有方向斜线', overlay, /drawLine\([\s\S]{0,400}?strokeWidth = strokePx \* 1\.4f/,
+  '没有斜线用户不知道拖它是放大');
+must('手柄命中独立判定', pad, /fun hitHandle\(/,
+  '手柄落在键的判定圈内，不先判就会被当成拖键');
+must('手柄优先于按键命中', host,
+  /if \(pad\.hitHandle\([\s\S]{0,300}?editResizing = true[\s\S]{0,400}?else \{[\s\S]{0,200}?hitOnScreen/,
+  '先判键再判手柄，就永远拖不到手柄');
+must('拖动改直径用起点+总位移', host, /\(x - editPressX\) \+ \(y - editPressY\)[\s\S]{0,200}?editResizeStartDiameter/,
+  '每帧累加会让手指抖动滚雪球');
+must('千分比换算夹在上下限内', pad, /shortSide \* MIN_SIZE_PERMILLE \/ 1000f[\s\S]{0,120}?shortSide \* MAX_SIZE_PERMILLE \/ 1000f/,
+  '不夹会让键变成 0 或盖住整屏');
+must('点第二次才弹改键面板', host, /editPressBefore == editPressSlot/,
+  '第一次点只选中，四次手势（选中/拖动/改键/缩放）才不会互相抢');
+must('选中态立即生效', pad, /fun selectSlot\(index: Int\)/,
+  '选中不生效就看不到手柄');
+must('布局可一键重置', pad, /fun resetLayout\(\)/,
+  '拖乱了要能回到环形默认');
+
+// 必须在这里算：断言是边执行边 push 的，提前算会漏掉后加的项（表现为「显示 FAIL 却报全过」）。
+const failed = checks.filter((c) => !c.ok);
 
 for (const c of checks) {
   console.log((c.ok ? '  OK   ' : ' FAIL  ') + c.name + '  —  ' + c.detail);

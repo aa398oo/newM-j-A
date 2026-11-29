@@ -77,6 +77,9 @@ class GameHostLayout @JvmOverloads constructor(
     /** 小球拖动的起拖阈值：比长按容差大一点，避免「点球」被轻微手抖判成拖动。 */
     private val dragSlopPx: Float get() = 16f * density
 
+    /** 尺寸手柄的命中半径：11dp 的手柄给 18dp 判定，手指压得准。 */
+    private val handleSlopPx: Float get() = 18f * density
+
     /** 正在长按的小球：pointerId / 按下坐标。 */
     private var ballPressId = -1
 
@@ -86,6 +89,15 @@ class GameHostLayout @JvmOverloads constructor(
     private var editPressY = 0f
     private var editPressSlot = -1
     private var editDragging = false
+
+    /** 编辑态是否正在拖尺寸手柄（拖动时改的是直径，不是位置）。 */
+    private var editResizing = false
+
+    /** 按下手柄那一刻的直径，算增量用（避免每帧都从当前值累加导致抖动放大）。 */
+    private var editResizeStartDiameter = 0f
+
+    /** 按下之前选中的槽位：抬手时「同一个槽点了两次」才弹改键面板。 */
+    private var editPressBefore = -1
     private var ballPressX = 0f
     private var ballPressY = 0f
 
@@ -199,16 +211,29 @@ class GameHostLayout @JvmOverloads constructor(
                         OWNER_EDIT -> {
                             val pad = actionPad
                             if (pad != null && editPressId == id && editPressSlot >= 0) {
-                                if (!editDragging &&
-                                    (abs(x - editPressX) > dragSlopPx || abs(y - editPressY) > dragSlopPx)
-                                ) {
-                                    editDragging = true
-                                    trace("edit: drag slot " + editPressSlot)
-                                }
-                                if (editDragging) {
-                                    val g = wheelGeometry()
-                                    if (g != null) {
-                                        pad.dragSlot(editPressSlot, (x - g.cx) / g.r, (y - g.cy) / g.r)
+                                if (editResizing) {
+                                    // 拖手柄：右下 45° 方向的移动量直接当直径变化量。
+                                    // 用「起点直径 + 总位移」而不是每帧累加，手指抖一下不会滚雪球。
+                                    val delta = (x - editPressX) + (y - editPressY)
+                                    pad.resizeSlotByPx(
+                                        editPressSlot,
+                                        editResizeStartDiameter,
+                                        delta,
+                                        width,
+                                        height
+                                    )
+                                } else {
+                                    if (!editDragging &&
+                                        (abs(x - editPressX) > dragSlopPx || abs(y - editPressY) > dragSlopPx)
+                                    ) {
+                                        editDragging = true
+                                        trace("edit: drag slot " + editPressSlot)
+                                    }
+                                    if (editDragging) {
+                                        val g = wheelGeometry()
+                                        if (g != null) {
+                                            pad.dragSlot(editPressSlot, (x - g.cx) / g.r, (y - g.cy) / g.r)
+                                        }
                                     }
                                 }
                             }
@@ -276,8 +301,23 @@ class GameHostLayout @JvmOverloads constructor(
                 editPressId = id
                 editPressX = x
                 editPressY = y
-                editPressSlot = pad.hitOnScreen(width, height, geo.cx, geo.cy, x, y)
                 editDragging = false
+                editResizing = false
+                val selected = pad.editSlot
+                // 手柄优先：它挂在选中键的右下角，落在键的判定圈内，不先判就会被当成「拖这个键」。
+                if (pad.hitHandle(
+                        width, height, geo.cx, geo.cy, x, y, selected, handleSlopPx
+                    )
+                ) {
+                    editPressSlot = selected
+                    editResizeStartDiameter = pad.slotSizePx(width, height, selected)
+                    editResizing = true
+                } else {
+                    editPressBefore = selected
+                    editPressSlot = pad.hitOnScreen(width, height, geo.cx, geo.cy, x, y)
+                    // 选中态立即生效：高亮 + 露出手柄，用户才知道「现在拖的是它」。
+                    if (editPressSlot >= 0) pad.selectSlot(editPressSlot)
+                }
             }
             owners.put(id, OWNER_EDIT)
             return true
@@ -328,10 +368,15 @@ class GameHostLayout @JvmOverloads constructor(
             OWNER_EDIT -> {
                 val pad = actionPad
                 if (pad != null && editPressId == id) {
-                    if (editDragging) {
+                    if (editResizing) {
+                        pad.commitBindings()
+                        trace("edit: resize end")
+                    } else if (editDragging) {
                         pad.commitBindings()
                         trace("edit: drag end")
-                    } else if (editPressSlot >= 0) {
+                    } else if (editPressSlot >= 0 && editPressBefore == editPressSlot) {
+                        // 同一个键点了第二次才弹改键面板：第一次只是选中（露出尺寸手柄）。
+                        // 这样「选中 / 拖动 / 改键 / 缩放」四个动作各有独立手势，互不抢。
                         val handler = onSlotEdit
                         if (handler != null) handler(editPressSlot) else pad.cycleSlot(editPressSlot)
                         trace("edit: slot " + editPressSlot)
@@ -339,7 +384,9 @@ class GameHostLayout @JvmOverloads constructor(
                 }
                 editPressId = -1
                 editPressSlot = -1
+                editPressBefore = -1
                 editDragging = false
+                editResizing = false
             }
             else -> injector.pointerUp(id)
         }

@@ -35,6 +35,7 @@ fun ActionOverlay(
 ) {
     val density = LocalDensity.current
     val ballRadius = with(density) { 24.dp.toPx() }
+    val handleRadius = with(density) { 11.dp.toPx() }
 
     Canvas(modifier.fillMaxSize()) {
         val center = Offset(ballX, ballY)
@@ -76,6 +77,22 @@ fun ActionOverlay(
                 pos,
                 style = Stroke(width = strokePx)
             )
+            // 编辑态选中的那个键：右下角挂一个尺寸手柄（拖它改直径）。
+            // 只给选中的键画，八个都挂手柄会挤成一团、也分不清在拖哪个。
+            if (editing && index == pad.editSlot) {
+                val (hx, hy) = pad.handleCenterOnScreen(w, h, center.x, center.y, index)
+                val handle = Offset(hx, hy)
+                drawCircle(Color(0xFFFFFFFF), handleRadius, handle)
+                drawCircle(Color(0xFF22D3A6), handleRadius, handle, style = Stroke(width = strokePx))
+                // 手柄里画一条 45° 的短斜线，暗示「往这个方向拖是放大」。
+                val d = handleRadius * 0.42f
+                drawLine(
+                    Color(0xFF0E1116),
+                    Offset(hx - d * 0.5f, hy + d * 0.5f),
+                    Offset(hx + d * 0.5f, hy - d * 0.5f),
+                    strokeWidth = strokePx * 1.4f
+                )
+            }
         }
 
         // 中心圆：点它收起；编辑态文字变「完成」
