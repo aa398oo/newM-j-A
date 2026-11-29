@@ -1,6 +1,7 @@
 package dev.mineport.launcher.jvm
 
 import android.content.Context
+import dev.mineport.launcher.performance.PerfProfile
 import android.util.Log
 import java.io.File
 
@@ -43,7 +44,9 @@ data class JvmLaunchSpec(
      * JNI_CreateJavaVM 时给，JVM 起来之后改不了。又因为一个进程只能建一次 JVM，
      * 所以「装 Forge 时要不要带这些参数」必须一次决定对。
      */
-    val extraJvmArgs: List<String> = emptyList()
+    val extraJvmArgs: List<String> = emptyList(),
+    /** GC 档位，由 PerfProfile 决定；null 时退回 Serial（旧调用点）。 */
+    val gc: PerfProfile.GcChoice? = null
 )
 
 sealed interface JvmStartResult {
@@ -255,7 +258,15 @@ object JvmLauncher {
             // Android/arm64 上改回 HotSpot 默认（压缩指针开启）：关掉时会用 64 位
             // 指针，在 Android 16 的 tagged-pointer 进程里更容易踩到 bionic 的
             // "Pointer tag truncated"（free 校验 tag）。
-            add("-XX:+UseSerialGC")
+            // GC 按档位选：大堆用 G1（MaxGCPauseMillis 压到 20ms，避免世界加载时整秒卡顿），
+            // 小内存机仍用 Serial（G1 的 remembered set 在 1GB 堆上反而更亏）。
+            when (spec.gc) {
+                PerfProfile.GcChoice.G1 -> {
+                    add("-XX:+UseG1GC")
+                    add("-XX:MaxGCPauseMillis=20")
+                }
+                PerfProfile.GcChoice.SERIAL, null -> add("-XX:+UseSerialGC")
+            }
             // heap tagging 已由 AndroidManifest 的 allowNativeHeapPointerTagging=false
             // 在进程启动时关掉，C2 不再踩 free 的 tag 校验；恢复分层编译（默认），
             // 否则渲染线程跑在 C1 代码上会明显掉帧。此前的 C1-only 只是绕崩溃的临时手段。

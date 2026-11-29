@@ -32,6 +32,8 @@ const mustNot = (name, src, pattern, why) =>
 add(name, src !== null && !pattern.test(codeOnly(src)), src === null ? '文件缺失' : why);
 
 const manifest = read('app/src/main/AndroidManifest.xml');
+const perfProfile = read('app/src/main/java/dev/mineport/launcher/performance/PerformanceProfile.kt');
+const gameInstance = read('app/src/main/java/dev/mineport/launcher/data/GameInstance.kt');
 const rootScreen = read('app/src/main/java/dev/mineport/launcher/ui/RootScreen.kt');
 const theme = read('app/src/main/java/dev/mineport/launcher/ui/theme/Theme.kt');
 const prefs = read('app/src/main/java/dev/mineport/launcher/ui/prefs/Prefs.kt');
@@ -546,6 +548,23 @@ must('安装页推入用 slideInHorizontally', downloads, /slideInHorizontally\(
 must('首页 hero 换实例交叉淡入', home, /label = "homeHero"/, '换实例时 hero 整块重画');
 must('下载版本行有按压反馈', downloads, /pressScale\(pressSource\)/, '横屏点按面积大，缩一下手感更实');
 must('内容行有按压反馈', contentTab, /Modifier\.fillMaxWidth\(\)\.pressScale\(pressSource\)/, '同上');
+
+// ---- 性能档位（保留生态的智能调度） ----
+must('三档枚举都在', perfProfile, /enum class PerfTier\(val label: String, val blurb: String\)[\s\S]{0,80}SMOOTH[\s\S]{0,40}BALANCED[\s\S]{0,40}QUALITY/, '用户只选一个词，不想逐项调');
+must('流畅档渲染距离 6', perfProfile, /PerfTier\.SMOOTH -> PerfProfile\([\s\S]{0,120}renderDistance = 6/, '弱机先保帧');
+must('画质档渲染距离 12', perfProfile, /PerfTier\.QUALITY -> PerfProfile\([\s\S]{0,120}renderDistance = 12/, '强机才放开');
+must('画质档限帧 120', perfProfile, /PerfTier\.QUALITY -> PerfProfile\([\s\S]{0,160}maxFps = 120/, '主菜单不限帧会白烧 GPU');
+must('低内存机推流畅档', perfProfile, /totalRamMB < 6144 -> PerfTier\.SMOOTH/, '6GB 以下别硬撑 8 区块');
+must('开光影时画质降均衡', perfProfile, /wantShaders && base == PerfTier\.QUALITY\) PerfTier\.BALANCED/, '光影瓶颈在填充率');
+must('GC 按内存选 G1', perfProfile, /totalRamMB >= 8192\) PerfProfile\.GcChoice\.G1/, '大堆 Serial 一停就半秒');
+must('options 只覆盖九个键', perfProfile, /"renderDistance" to[\s\S]{0,700}"renderClouds" to/, '不碰按键绑定与资源包');
+must('merge 保留原有行', perfProfile, /for \(i in lines\.indices\)[\s\S]{0,300}pending\.remove\(key\)/, '整文件重写会冲掉用户设置');
+must('启动前写 options.txt', gameActivity, /GameOptions\.merge\(existing, perf\.optionMap\(\)\)/, '档位要落到游戏能读的地方');
+must('启动计划带 gc 档位', gameActivity, /gc = perf\.gc/, 'JVM 创建后改不了 GC');
+must('G1 时压 GC 停顿', jvmLauncher, /PerfProfile\.GcChoice\.G1 ->[\s\S]{0,120}MaxGCPauseMillis=20/, '世界加载最容易掉帧');
+must('实例存档位字段', gameInstance, /val perfTier: String = "auto"/, '旧实例 json 缺字段要能读');
+must('实例对话框可选档位', instances, /PerfTier\.entries\.forEach/, '入口放在能改后端的地方');
+must('档位写回实例', instances, /perfTier = perfTier\?\.name\?\.lowercase\(\) \?: "auto"/, 'auto 要能存回去');
 
 let failed = 0;
 for (const check of checks) {

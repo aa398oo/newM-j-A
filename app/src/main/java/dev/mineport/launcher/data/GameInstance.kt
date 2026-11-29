@@ -41,6 +41,13 @@ data class GameInstance(
     val resolutionWidth: Int = 0,
     val resolutionHeight: Int = 0,
     val maxFps: Int = 120,
+    /**
+     * 性能档位：auto / smooth / balanced / quality。
+     *
+     * 存字符串而不是枚举，是为了旧 instances.json 反序列化时缺字段不炸；
+     * 解析统一走 PerfTier 的 fromKey。
+     */
+    val perfTier: String = "auto",
     val playerName: String = "Steve",
     val gameDirName: String = "instance-" + UUID.randomUUID().toString().take(8),
     val lastPlayedEpochMs: Long = 0L

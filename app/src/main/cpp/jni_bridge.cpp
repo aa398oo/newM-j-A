@@ -634,10 +634,19 @@ Java_dev_mineport_launcher_jvm_JvmLauncher_nativeStartJvm(
     //   FORCE_VSYNC=false        → 不强制垂直同步，交给游戏交换间隔
     setenv("FORCE_VSYNC", "false", 1);
     setenv("POJAV_RENDERER", "opengles3", 1);
-    // GL4ES 的日志开关：MC 1.20.1 的 Framebuffer 初始化报 GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT，
-    // 需要看到 GL4ES 侧具体拒绝的 format/type/internalformat 组合（日志走 stderr，
-    // 被 startStderrLogPipe 捕获为 MineportJVM-stderr）。
-    setenv("LIBGL_DEBUG", "verbose", 1);
+    // GL4ES 日志默认关。
+    //
+    // 之前这里是 `LIBGL_DEBUG=verbose`：当初为查 GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT 打开，
+    // 但 GL4ES 的 verbose 会给**每条** GL 命令格式化一行字符串再写 stderr —— 而 MC 每帧
+    // 几千条 glXxx，全都要过这层翻译，等于在渲染线程上串行写日志。这是纯粹的 CPU 开销，
+    // 而且 stderr 还被 startStderrLogPipe 转进 logcat（又要过一遍 binder）。
+    //
+    // 需要排查 GL 兼容问题时，启动器进程里 export MINEPORT_GL_DEBUG=1 再开游戏即可。
+    if (getenv("MINEPORT_GL_DEBUG") != nullptr) {
+        setenv("LIBGL_DEBUG", "verbose", 1);
+    }
+    // 上面两个变量的注释：查渲染问题时常被要求「先开日志」，但 GL4ES 的日志是同步写，
+    // 开了之后帧率会掉一半以上，测量性能时必须确认它没开。
 
     if (g_vm != nullptr) {
         g_lastError = "JVM 已在运行（同一进程只允许创建一次）";

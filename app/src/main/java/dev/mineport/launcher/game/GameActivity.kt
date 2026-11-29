@@ -29,7 +29,10 @@ import dev.mineport.launcher.jvm.JvmLauncher
 import dev.mineport.launcher.jvm.JvmStartResult
 import dev.mineport.launcher.jvm.RuntimeStager
 import dev.mineport.launcher.jvm.StartupTrace
+import dev.mineport.launcher.performance.GameOptions
+import dev.mineport.launcher.performance.PerfProfile
 import dev.mineport.launcher.performance.PerfSampler
+import dev.mineport.launcher.performance.PerfTier
 import dev.mineport.launcher.render.ShaderOutcome
 import dev.mineport.launcher.render.ShaderPolicy
 import dev.mineport.launcher.ui.game.ActionPadOverlay
@@ -421,6 +424,23 @@ class GameActivity : ComponentActivity() {
             ).firstOrNull { it.isFile }?.let { add(it) }
         }
         val shaderPlan = ShaderPolicy.plan(profile, instance.wantShaders)
+
+        // 性能档位：user 在实例设置里选过就照它，否则按设备画像推。
+        // 这里只写 options.txt 的九个键，不碰按键绑定 / 资源包列表 / 光影设置。
+        val explicitTier = PerfTier.entries.firstOrNull { it.name.equals(instance.perfTier, ignoreCase = true) }
+        val perf = if (explicitTier == null) {
+            PerfProfile.recommend(profile, instance.wantShaders)
+        } else {
+            PerfProfile.of(explicitTier, profile)
+        }
+        runCatching {
+            val optionsFile = File(gameDir, "options.txt")
+            val existing = if (optionsFile.isFile) optionsFile.readText() else null
+            optionsFile.writeText(GameOptions.merge(existing, perf.optionMap()))
+            Log.i(TAG, "options.txt: tier=" + perf.tier.label + " renderDistance=" + perf.renderDistance +
+                " maxFps=" + perf.maxFps + " gc=" + perf.gc)
+        }.onFailure { Log.w(TAG, "写 options.txt 失败", it) }
+
         val backend = if (shaderPlan.outcome == ShaderOutcome.ZINK) "zink" else "gl4es"
         val width = if (instance.resolutionWidth > 0) instance.resolutionWidth else 1280
         val height = if (instance.resolutionHeight > 0) instance.resolutionHeight else 720
@@ -441,7 +461,8 @@ class GameActivity : ComponentActivity() {
             classPath = classPath,
             useCacio = instance.useCacio,
             // Forge 的 module path / add-opens 只能在这时候给：JVM 一旦创建就改不了。
-            extraJvmArgs = plan.jvmArgs
+            extraJvmArgs = plan.jvmArgs,
+            gc = perf.gc
         )
         StartupTrace.mark(this, "plan-ok:" + plan.classPath.size + " jars")
         StartupTrace.mark(this, "jvm-creating")

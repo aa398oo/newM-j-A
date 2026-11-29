@@ -7,6 +7,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import dev.mineport.launcher.ui.components.PageHeader
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +64,7 @@ import dev.mineport.launcher.AppContainer
 import dev.mineport.launcher.MineportApplication
 import dev.mineport.launcher.data.GameInstance
 import dev.mineport.launcher.data.Loader
+import dev.mineport.launcher.performance.PerfTier
 import dev.mineport.launcher.data.RenderBackend
 import dev.mineport.launcher.data.javaMajorFor
 import dev.mineport.launcher.game.GameActivity
@@ -379,6 +383,10 @@ private fun InstanceSettingsDialog(
     var loaderBusy by remember { mutableStateOf(false) }
     var loaderMessage by remember { mutableStateOf<String?>(null) }
     var memory by remember { mutableFloatStateOf(instance.memoryMB.toFloat()) }
+    // null = 自动（按设备画像推）。存字符串是为了旧实例 json 兼容。
+    var perfTier by remember {
+        mutableStateOf(PerfTier.entries.firstOrNull { it.name == instance.perfTier })
+    }
     var wantShaders by remember { mutableStateOf(instance.wantShaders) }
     var shaderBusy by remember { mutableStateOf(false) }
     var shaderMsg by remember { mutableStateOf<String?>(null) }
@@ -390,7 +398,42 @@ private fun InstanceSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(instance.name) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 横屏小机器（540dp 高）放不下这么多项：对话框正文必须能滚，
+            // 否则「性能档位」和加载器段落会被裁在屏幕外。
+            Column(
+                // heightIn 必须写：AlertDialog 的 text 槽是 wrap 高度，没有上界时
+                // verticalScroll 拿不到 maxHeight，滚不动（540dp 高的横屏机就会把
+                // 「性能档位」裁在屏幕外）。
+                Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("性能档位", style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = perfTier == null, onClick = { perfTier = null })
+                    Text("自动（按设备推荐）", style = MaterialTheme.typography.bodyMedium)
+                }
+                PerfTier.entries.forEach { option ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { perfTier = option },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = perfTier == option, onClick = { perfTier = option })
+                        Column(Modifier.weight(1f)) {
+                            Text(option.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                option.blurb,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "档位只改 options.txt 里的渲染距离/帧率上限/粒子等九项，不碰按键绑定与资源包；" +
+                        "改完下次启动生效。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text("渲染后端", style = MaterialTheme.typography.labelLarge)
                 RenderBackend.values().forEach { option ->
                     Row(
@@ -622,7 +665,8 @@ private fun InstanceSettingsDialog(
                                 loaderVersion = loaderVersion,
                                 memoryMB = memory.toInt(),
                                 wantShaders = wantShaders,
-                                useCacio = useCacio
+                                useCacio = useCacio,
+                                perfTier = perfTier?.name?.lowercase() ?: "auto"
                             )
                         )
                     }
@@ -672,7 +716,8 @@ private fun InstanceSettingsDialog(
                         loaderVersion = loaderVersion,
                         memoryMB = memory.toInt(),
                         wantShaders = wantShaders,
-                        useCacio = useCacio
+                        useCacio = useCacio,
+                        perfTier = perfTier?.name?.lowercase() ?: "auto"
                     )
                 )
             }) { Text("保存") }
