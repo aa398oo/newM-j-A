@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,6 +33,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -100,16 +104,11 @@ fun HomeScreen(
             subtitle = primary?.subtitle ?: "还没有版本"
         )
         if (primary == null) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                EmptyState(
-                    icon = Icons.Filled.Add,
-                    title = "还没有版本",
-                    hint = "先去「下载」装一个版本，或者点右边的「新建版本」手动建一个。"
-                )
-            }
+            FirstRunGuide(
+                onCreate = onOpenDownloads,
+                onImport = onOpenInstances,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+            )
         } else {
             Row(
                 modifier = Modifier
@@ -462,3 +461,93 @@ private fun NewCard(onClick: () -> Unit) {
         }
     }
 }
+
+/**
+ * 首次启动引导。
+ *
+ * 空首页原来只放一句「还没有版本」，新用户既不知道下一步点哪，也不知道
+ * 「装 Fabric」是可选的。这里把三步写死成卡片——比任何 tooltip 都直接。
+ */
+@Composable
+private fun FirstRunGuide(
+    onCreate: () -> Unit,
+    onImport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                "欢迎使用 Mineport",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "三步就能在手机上玩 Java 版：",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            GuideStep(
+                index = 1,
+                title = "下载一个版本",
+                detail = "「下载」页选 1.20.1 这类正式版，点进去可以直接装 Fabric"
+            )
+            GuideStep(
+                index = 2,
+                title = "装加载器（可选）",
+                detail = "要装 mod 才需要 Fabric；只玩原版可以跳过"
+            )
+            GuideStep(
+                index = 3,
+                title = "点「启动游戏」",
+                detail = "首次启动要解压运行时，大概几十秒，之后会快很多"
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onCreate) { Text("下载一个版本") }
+                OutlinedButton(onClick = onImport) { Text("导入现有版本") }
+            }
+            Text(
+                "整合包或桌面端已经装好的版本，走「导入现有版本」——它会把整个版本目录复制进来。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun GuideStep(index: Int, title: String, detail: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                index.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+

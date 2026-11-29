@@ -581,6 +581,9 @@ must('GL33 关键字表', modCompat, /"sodium"/, 'Sodium 全家都要 3.3');
 must('GL33 判断忽略大小写', modCompat, /lowercase\(\)/, 'slug 与标题混着匹配');
 must('GL33 只提示不拦截', contentTab, /pendingGl = hit/, '先弹一次，用户坚持再装');
 must('GL33 警告文案讲清代价', modCompat, /黑屏或进世界崩溃/, '要说"不是安装失败，是跑不起来"');
+must('首页空态是引导卡', home, /FirstRunGuide\(/, '空首页不能只写"还没有版本"');
+must('引导写清三步', home, /GuideStep\(\s*index = 3/, '第三步必须是"点启动游戏"');
+must('引导给两个出口', home, /OutlinedButton\(onClick = onImport\)/, '已有整合包的用户要能导入');
 
 let failed = 0;
 for (const check of checks) {
