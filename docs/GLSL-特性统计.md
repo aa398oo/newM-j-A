@@ -91,8 +91,33 @@ GLES 的 fragment shader 默认是 **`mediump`**，直接跑会导致：
 > 这与「GLSL 330 → 320 的少量删减」是**完全不同的量级**——之前的估算偏乐观。
 > 但好消息是这些转换都是**确定性的字符串/语法变换**，不需要理解光影语义。
 
-## 四、待办
+## 四、P0 include 展开器验证（已做）
 
-1. P0 include 展开器原型（离线可写，用这五个包做回归）
-2. 把统计脚本升格成 `scripts/glsl-scan.py`（可复跑）
-3. 第二阶段开工前，再补两个样本：Photon 的 `clouds` 目录、Iris 自带的内置 shader（验证极端语法）
+原型 `build/include_expand2.py`：递归展开 `#include "<path>"`，支持相对路径（相对当前文件所在目录）
+与绝对路径（相对 `<shaderpack>/shaders/` 根，Iris 约定），维护 include 栈检测循环，深度上限 32。
+
+**结果：1208 / 1208 个入口 shader（`.vsh` + `.fsh`）全部展开成功。**
+
+| 包 | 入口 shader | 展开成功 | 展开后总行数 | 平均行数/文件 |
+|---|---|---|---|---|
+| bsl-shaders | 182 | 182 | 311,792 | 1,713 |
+| complementary-reimagined | 216 | 216 | 1,316,508 | 6,095 |
+| complementary-unbound | 216 | 216 | 1,316,508 | 6,095 |
+| sildurs-vibrant-shaders | 126 | 126 | 43,747 | 347 |
+| photon-shader | 468 | 468 | 3,310,053 | 7,073 |
+
+**两个实现要点（踩过）**：
+
+1. **绝对路径必须以 `<pack>/shaders/` 为根**，不是 zip 根。`#include "/lib/common.glsl"` 实际指的是
+   `shaders/lib/common.glsl`；第一版按 zip 根解析导致 BSL/Complementary/Photon 全部 `missing`。
+2. **展开后行数会膨胀 5–20 倍**（Photon 330 万行总量）。转译器必须在内存里流式做，
+   且要对 include 结果做缓存（同一个 lib 被几十个入口引用），否则第二阶段的耗时不可控。
+
+**结论**：P0 不是障碍。展开后单个 shader 平均 350–7000 行，仍在 GLES 编译器能接受的范围（Mali 上限约
+数万行），不需要做「shader 拆分」这种激进优化。
+
+## 五、待办
+
+1. 把两个原型脚本（`glsl_scan.py`、`include_expand2.py`）升格成 `scripts/glsl-scan.py`、`scripts/glsl-include.py`（可复跑）
+2. 第二阶段开工前，再补两个样本：Photon 的 `clouds` 目录、Iris 自带的内置 shader（验证极端语法）
+3. `#include` 展开 + 四类语法转换串起来跑通第一个「能编译」的 BSL shader（真正的里程碑）
