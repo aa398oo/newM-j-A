@@ -1469,6 +1469,34 @@ Java_dev_mineport_launcher_game_NativeRenderer_nativeSetScreenSize(
 // 供 render_bridge.cpp 的 nativeResize 调用：Surface 尺寸才是窗口尺寸的真源。
 // 之前 nativeResize 只改 glViewport 和 g_width/g_height，屏幕尺寸另一条路写，
 // 横竖屏切换后 GLFW 的窗口尺寸与触摸坐标系不一致，点击会整体偏移。
+// 一次性探测 GL 能力，给「GL3.3 → GLES3.2 直通层」决策做依据（2026-11-29）。
+// 必须在 EGL context makeCurrent 之后调用才有意义，拿不到 context 时返回 NULL，无害。
+static void probeGlCapabilitiesOnce() {
+    static bool done = false;
+    if (done) return;
+    done = true;
+    void *lib = dlopen("libGLESv2.so", RTLD_LAZY);
+    if (lib == nullptr) {
+        LOGE("GL_PROBE libGLESv2 打不开：%s", dlerror());
+        return;
+    }
+    auto getString = (const char *(*)(unsigned int)) dlsym(lib, "glGetString");
+    if (getString == nullptr) {
+        LOGE("GL_PROBE 没有 glGetString");
+        dlclose(lib);
+        return;
+    }
+    const char *vendor = getString(0x1F00);
+    const char *renderer = getString(0x1F01);
+    const char *version = getString(0x1F02);
+    const char *glsl = getString(0x8B8C);
+    LOGI("GL_PROBE vendor=%s", vendor ? vendor : "(null)");
+    LOGI("GL_PROBE renderer=%s", renderer ? renderer : "(null)");
+    LOGI("GL_PROBE version=%s", version ? version : "(null)");
+    LOGI("GL_PROBE glsl=%s", glsl ? glsl : "(null)");
+    dlclose(lib);
+}
+
 extern "C" void bridgeOnSurfaceSize(int width, int height) {
     if (width <= 0 || height <= 0) return;
     std::lock_guard<std::mutex> lock(g_callbackMutex);
@@ -1482,6 +1510,7 @@ extern "C" void bridgeOnSurfaceSize(int width, int height) {
 extern "C" JNIEXPORT void JNICALL
 Java_dev_mineport_launcher_game_NativeRenderer_nativeSendPointer(
         JNIEnv* env, jclass, jfloat x, jfloat y, jint action) {
+    probeGlCapabilitiesOnce();
     // 这里每秒要被调 120–240 次：原样 LOGI 会把 logcat 打爆，主线程跟着掉帧。
     // 限流到约每秒一条，保留可诊断性。
     {
