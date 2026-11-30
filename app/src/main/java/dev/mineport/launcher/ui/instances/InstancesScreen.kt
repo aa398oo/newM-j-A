@@ -3,6 +3,7 @@ package dev.mineport.launcher.ui.instances
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -494,6 +495,15 @@ private fun InstanceSettingsDialog(
                         Text(option.displayName, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
+                // 直通层还没到能用：选它的人必须知道会失败，否则会当成「启动器坏了」。
+                if (backend == RenderBackend.GL33) {
+                    Text(
+                        "直通层现在只到 P0（GL 入口 180/200，FBO/UBO/instancing 还没补），" +
+                            "选它启动大概率失败或停在黑屏。想正常玩请留在 GL4ES。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 Text("模组加载器", style = MaterialTheme.typography.labelLarge)
                 Loader.values().forEach { option ->
                     Row(
@@ -748,6 +758,23 @@ private fun InstanceSettingsDialog(
                                 copied = true
                             }
                         ) { Text(if (copied) "已复制" else "复制") }
+                        // 系统分享是留给「跨设备传递」的路口：以后接上短码云服务，
+                        // 这里换成一个 http 链接即可，不用改这个对话框的结构。
+                        TextButton(
+                            onClick = {
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "用 Mineport 复刻这个版本：$shareCode\n" +
+                                            "（对方在「版本 → 短码导入」里输入）"
+                                    )
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(send, "分享短码")
+                                )
+                            }
+                        ) { Text("分享") }
                     }
                     Text(
                         "对方在「版本 → 短码导入」里输入即可复刻配置。跨设备分享需要短码服务，本地码只在本机有效。",

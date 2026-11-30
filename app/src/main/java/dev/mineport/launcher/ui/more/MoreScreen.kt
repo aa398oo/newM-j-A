@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.WbSunny
@@ -141,6 +142,17 @@ fun MoreScreen(
                 }
 
                 EnterFromBottom(3) {
+                    GroupCard("实验") {
+                        MoreRow(
+                            icon = Icons.Filled.Science,
+                            title = "GL 3.3 直通层",
+                            subtitle = "P0 进行中：入口 180/200，还跑不了游戏",
+                            onClick = { help = HelpTopic.Gl33 }
+                        )
+                    }
+                }
+
+                EnterFromBottom(4) {
                     GroupCard("诊断") {
                         MoreRow(
                             icon = Icons.Filled.BugReport,
@@ -151,7 +163,7 @@ fun MoreScreen(
                     }
                 }
 
-                EnterFromBottom(4) { AboutCard(container.deviceProfile) }
+                EnterFromBottom(5) { AboutCard(container.deviceProfile) }
             }
         }
     }
@@ -162,7 +174,7 @@ fun MoreScreen(
     }
 }
 
-private enum class HelpTopic { Keys }
+private enum class HelpTopic { Keys, Gl33 }
 
 /** 分组标题 + 白卡片。分组标题用小号大写，和卡片拉开层次。 */
 @Composable
@@ -228,22 +240,41 @@ private fun MoreRow(
 @Composable
 private fun HelpDialog(topic: HelpTopic, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val title = if (topic == HelpTopic.Keys) "进游戏后怎么改键" else "GL 3.3 直通层"
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("知道了") } },
-        title = { Text("进游戏后怎么改键") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HelpStep(1, "启动任意版本，进入游戏画面。")
-                HelpStep(2, "左下角有一个蓝色小球，**长按 1.5 秒**进入编辑（轮盘会压暗）。")
-                HelpStep(3, "点一下按键 = 选中，右下角出现绿色手柄；拖它改大小，拖按键本身挪位置，会自动吸附屏幕中线与其它键。")
-                HelpStep(4, "再点一次同一个按键 = 弹改键面板，从 31 个动作里选。")
-                HelpStep(5, "长按中心圆 1.5 秒 = 恢复默认布局；点中心 = 退出编辑。")
-                Text(
-                    "平时收起状态可以拖着小球吸到屏幕左右边；展开后 4 秒没操作会自动收起。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
+                when (topic) {
+                    HelpTopic.Keys -> {
+                        HelpStep(1, "启动任意版本，进入游戏画面。")
+                        HelpStep(2, "左下角有一个蓝色小球，**长按 1.5 秒**进入编辑（轮盘会压暗）。")
+                        HelpStep(3, "点一下按键 = 选中，右下角出现绿色手柄；拖它改大小，拖按键本身挪位置，会自动吸附屏幕中线与其它键。")
+                        HelpStep(4, "再点一次同一个按键 = 弹改键面板，从 31 个动作里选。")
+                        HelpStep(5, "长按中心圆 1.5 秒 = 恢复默认布局；点中心 = 退出编辑。")
+                        Text(
+                            "平时收起状态可以拖着小球吸到屏幕左右边；展开后 4 秒没操作会自动收起。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    HelpTopic.Gl33 -> {
+                        Text(
+                            "自研的 GL 3.3 → GLES 3.2 直通层，目标是不靠 GL4ES 也能让 Sodium 这类要 GL 3.1+ 的模组跑起来。",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        HelpStep(1, "已完成：180 个 GL 入口（纯转发）、对 LWJGL 谎报 3.3 版本、引擎 shader 的 150 → 320 es 改写。")
+                        HelpStep(2, "还没做：FBO / UBO / instancing / 纹理数组（Sodium 真正用的那批）、以及 GL 与 GLES 的语义差异。")
+                        HelpStep(3, "现在选它启动会失败或黑屏——在「版本 → 齿轮 → 渲染后端」里能选到，选了会有红字警告。")
+                        Text(
+                            "入口在版本设置的「渲染后端」，接线已经通了；等入口补齐后不改 UI 就能直接用。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     )
