@@ -55,7 +55,11 @@ interface LoaderInstaller {
 /** 已注册的加载器安装器。**加新加载器只改这里。** */
 object LoaderInstallers {
 
-    private val all: List<LoaderInstaller> = listOf(FabricInstaller())
+    /**
+     * 所有已注册的安装器。安装页按这个列表**动态生成**加载器行——
+     * 加一个实现、在这里加一行，UI 自动多一行，不用改界面代码。
+     */
+    val all: List<LoaderInstaller> = listOf(FabricInstaller())
 
     fun forLoader(loader: Loader): LoaderInstaller? = all.firstOrNull { it.loader == loader }
 

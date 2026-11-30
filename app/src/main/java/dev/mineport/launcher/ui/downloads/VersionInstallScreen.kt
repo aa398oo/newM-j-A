@@ -240,18 +240,20 @@ fun VersionInstallScreen(
                 trailing = if (loader == Loader.FABRIC) "更换 ›" else "点击选择 ›",
                 onClick = if (busy) null else ({ pickingLoader = true })
             )
-            // Forge 的安装器已经清掉（重写入口见 install/LoaderInstaller.kt）。
-            // 这里按注册表判断，重写完成后这一行会自动变成「点击选择」，不用改 UI。
-            PickRow(
-                title = "Forge",
-                detail = if (LoaderInstallers.isSupported(Loader.FORGE, version.id)) {
-                    "点击选择"
-                } else {
-                    "暂未支持（重写中）"
-                },
-                trailing = null,
-                onClick = null
-            )
+            // 其它加载器由注册表生成：在 install/LoaderInstaller.kt 的 all 里加一行，
+            // 这里就自动多一行（Fabric 有专用 picker，单独画在上面）。
+            // 当前注册表里只有 Fabric，所以循环现在是空的；Forge/Quilt 重写后自动出现。
+            LoaderInstallers.all
+                .filter { it.loader != Loader.FABRIC }
+                .forEach { installer ->
+                    val supported = installer.supports(version.id)
+                    PickRow(
+                        title = installer.loader.displayName,
+                        detail = if (supported) "点击选择" else "暂未支持",
+                        trailing = null,
+                        onClick = null
+                    )
+                }
             PickRow(
                 title = "OptiFine",
                 detail = "暂未支持",
