@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import dev.mineport.launcher.ui.components.EmptyState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -255,6 +256,11 @@ fun InstancesScreen(container: AppContainer, onBack: (() -> Unit)? = null) {
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        // 设置按钮做成显式入口：原来只有「点卡片中间」能开，
+                        // 用户根本猜不到；齿轮是所有人都会试的地方。
+                        IconButton(onClick = { editing = instance }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "设置 " + instance.name)
                         }
                         IconButton(onClick = { context.startActivity(GameActivity.intent(context, instance.id)) }) {
                             // 无障碍 + 自动化都要能区分「启动哪一个」：多了名字，uiautomator 就能按名字点。

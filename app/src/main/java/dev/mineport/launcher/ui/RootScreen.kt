@@ -205,7 +205,9 @@ fun RootScreen() {
                     MoreScreen(
                         container = container,
                         onOpenInstances = ::openInstances,
-                        onOpenSettings = { navigateTab("settings") }
+                        onOpenSettings = { navigateTab("settings") },
+                        onOpenDownloads = { navigateTab("downloads") },
+                        onOpenPersonalize = { navigateTab("personalize") }
                     )
                 }
             }

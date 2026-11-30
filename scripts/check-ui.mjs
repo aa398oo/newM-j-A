@@ -545,6 +545,19 @@ must('返回键不直接杀进程', gameActivity, /onBackPressedDispatcher\.addC
 must('返回键转 Esc', gameActivity, /GLFW_KEY_ESCAPE, NativeRenderer\.KEY_PRESS/, '让游戏自己弹暂停菜单');
 must('Esc 常量对得上', gameActivity, /private const val GLFW_KEY_ESCAPE = 256/, 'GLFW 的 Esc 就是 256');
 
+
+// ---- 入口可发现性（更多页功能地图 + 版本设置齿轮）----------------------------
+const moreScreen = read('app/src/main/java/dev/mineport/launcher/ui/more/MoreScreen.kt');
+must('更多页分四组', moreScreen, /GroupCard\("内容"\)[\s\S]{0,1400}?GroupCard\("游戏内"\)[\s\S]{0,1400}?GroupCard\("外观"\)[\s\S]{0,1400}?GroupCard\("诊断"\)/, '入口要分组，不能一坨堆着');
+must('更多页能跳下载页', moreScreen, /onOpenDownloads: \(\) -> Unit = \{\}/, '模组/光影入口要能跳过去');
+must('更多页能跳个性化页', moreScreen, /onOpenPersonalize: \(\) -> Unit = \{\}/, '主题入口要能跳过去');
+must('按键布局给的是说明不是假按钮', moreScreen, /HelpTopic\.Keys/, '游戏内操作只能在游戏里做，点了要说清楚怎么做');
+must('RootScreen 传了下载页回调', rootScreen, /onOpenDownloads = \{ navigateTab\("downloads"\) \}/, '从更多页点进去要真的能到');
+must('RootScreen 传了个性化回调', rootScreen, /onOpenPersonalize = \{ navigateTab\("personalize"\) \}/, '同上');
+must('首页有版本设置入口', home, /contentDescription = "版本设置"/, '不能只靠「点卡片中间」这个隐藏手势');
+const instancesScreen2 = read('app/src/main/java/dev/mineport/launcher/ui/instances/InstancesScreen.kt');
+must('版本卡有设置齿轮', instancesScreen2, /contentDescription = "设置 " \+ instance\.name/, '齿轮是大家都会试的地方');
+
 let failed = 0;
 for (const check of checks) {
   if (!check.ok) failed += 1;
