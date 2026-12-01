@@ -33,3 +33,7 @@ dist/
 # 本地备份
 *.bak
 gradle.properties.bak
+
+# 参考资料与截图（体积大，不入库）
+refs/
+shots/
