@@ -37,3 +37,8 @@ gradle.properties.bak
 # 参考资料与截图（体积大，不入库）
 refs/
 shots/
+
+# 预告片逐帧与校对图（体积大，脚本可重新生成）
+teaser/frames/
+teaser/stills/
+teaser/_sheet_check.py
