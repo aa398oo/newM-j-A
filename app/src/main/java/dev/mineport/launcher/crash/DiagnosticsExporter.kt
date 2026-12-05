@@ -59,12 +59,31 @@ object DiagnosticsExporter {
                     appendLine()
                     appendLine("===== Fabric classpath 体检 (last-fabric-check.txt) =====")
                     appendLine(readSection(File(context.filesDir, "last-fabric-check.txt"), 3000, keepTail = false))
+                    // 游戏自己写的 latest.log（D173 之后才落得下盘）比我们抓的 stdout 更全：
+                    // 它带 log4j 的格式化与 Fabric 的 mod 加载明细。
+                    appendLine()
+                    appendLine("===== 游戏日志 (latest.log 尾部) =====")
+                    appendLine(readNewestGameLog(context))
                 }
             )
             Result.success(file)
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 取最近写过的实例日志 files/instances/<dir>/logs/latest.log 的尾部。
+     *
+     * 按修改时间挑：用户刚启动失败的那个实例的日志最新，正好是现场。
+     */
+    private fun readNewestGameLog(context: Context): String {
+        val newest = File(context.filesDir, "instances")
+            .listFiles()
+            ?.mapNotNull { dir -> File(dir, "logs/latest.log").takeIf { it.isFile } }
+            ?.maxByOrNull { it.lastModified() }
+            ?: return "（无记录）"
+        return readSection(newest, 20000, keepTail = true)
     }
 
     /**

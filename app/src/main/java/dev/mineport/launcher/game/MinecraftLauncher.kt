@@ -104,8 +104,54 @@ object MinecraftLauncher {
 
             // 缺库不在这里拦：Android 上用不上的平台库很常见，硬拦会把能启动的判死。
 
+            // log4j 的 RollingRandomAccessFile 把日志写成相对路径 logs/latest.log，
+            // 而 Android 进程的工作目录是 "/"（不可写），-Duser.dir 只影响 Java 层拼路径，
+            // 对 native open(2) 无效 —— 于是 "Cannot access RandomAccessFile ...
+            // logs/latest.log (No such file or directory)"，File appender 建不起来，
+            // 整局日志只剩 stdout。建好目录，并把改了绝对路径的配置传给 log4j 覆盖它。
+            val logsDir = File(gameDir, "logs").apply { mkdirs() }
+            val logConfig = writeLog4jConfig(gameDir, logsDir)
+
+            // MC 用 --assetsDir + --assetIndex 去读 assets/indexes/<id>.json。旧的安装流程
+            // 只下了 versions/<id>/asset_index.json，没写 indexes/，游戏就会报
+            // "Can't open the resource index file: .../assets/indexes/5.json"。
+            // 这里缺就补一份，老实例不用重装也能自愈。
+            // assetIndex 的 id 在链上任何一层都可能有，但 asset_index.json 这个**文件**只下在
+            // 真正装了原版的那一层目录里。Fabric 的 profile 是合并版（自己带全部 libraries，
+            // 没有 inheritsFrom），只用一个 "jar" 字段指回原版——真机上 chain 就只有一层，
+            // 直接按 layer.id 找文件会落空（这也是第一版自愈没生效的原因）。
+            // 所以先要 id，再按「链上各层 id + 各层 jar 指向」的目录顺序找文件。
+            val indexId = chain.firstNotNullOfOrNull { it.assetIndex?.id?.takeIf { id -> id.isNotBlank() } }
+            if (indexId != null) {
+                val indexTarget = File(assetsDir, "indexes/$indexId.json")
+                if (!indexTarget.isFile) {
+                    val owners = (chain.map { it.id } + chain.mapNotNull { it.jar }).distinct()
+                    val indexSource = owners
+                        .map { File(rootDir, "versions/$it/asset_index.json") }
+                        .firstOrNull { it.isFile }
+                    if (indexSource != null) {
+                        runCatching {
+                            indexTarget.parentFile?.mkdirs()
+                            indexSource.copyTo(indexTarget, overwrite = true)
+                        }.onFailure {
+                            android.util.Log.w("MineportGame", "补 assets/indexes 失败: " + it.message)
+                        }
+                    } else {
+                        android.util.Log.w("MineportGame", "找不到 versions/*/asset_index.json，跳过 indexes 自愈")
+                    }
+                }
+            }
+
             val args = buildArgs(chain, versionId, playerName, gameDir, assetsDir, account)
-            val jvmArgs = buildJvmArgs(chain, versionId, librariesDir)
+            val baseJvmArgs = buildJvmArgs(chain, versionId, librariesDir)
+            // 两个属性名都传：log4j2 先认 log4j2.configurationFile，老名字 log4j.configurationFile
+            // 也仍然有效，某些版本/包装器只读其中一个。
+            val jvmArgs = if (logConfig != null) {
+                val abs = logConfig.absolutePath
+                baseJvmArgs + listOf("-Dlog4j.configurationFile=$abs", "-Dlog4j2.configurationFile=$abs")
+            } else {
+                baseJvmArgs
+            }
             // classpath = 版本库的 jar + 每层 version.json 的 libraries。
             val seenPaths = HashSet<String>()
             val fullClassPath = classPath.filter { seenPaths.add(it.absolutePath) }
@@ -175,6 +221,50 @@ object MinecraftLauncher {
         }
         File(rootDir, "last-plan.txt").writeText(text)
     }
+
+    /**
+     * 写一份 [fileName] 用绝对路径的 log4j2 配置到游戏目录，返回该文件；失败返回 null。
+     *
+     * 覆盖的是 MC 官方 client-1.12.xml 的结构（Console + RollingRandomAccessFile）：
+     * 原配置里 fileName="logs/latest.log" 是相对路径，Android 上进程 cwd 不可写，
+     * 换成绝对路径后才能落盘。文件路径来自应用私有目录，但仍做 XML 转义以防万一。
+     */
+    private fun writeLog4jConfig(gameDir: File, logsDir: File): File? = runCatching {
+        fun xmlEsc(s: String): String = s
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+        val latest = xmlEsc(File(logsDir, "latest.log").absolutePath)
+        val rotated = xmlEsc(File(logsDir, "%d{yyyy-MM-dd}-%i.log.gz").absolutePath)
+        val pattern = xmlEsc("[%d{HH:mm:ss}] [%t/%level]: %msg%n")
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <Configuration status="WARN">
+                <Appenders>
+                    <Console name="SysOut" target="SYSTEM_OUT">
+                        <PatternLayout pattern="$pattern"/>
+                    </Console>
+                    <RollingRandomAccessFile name="File" fileName="$latest" filePattern="$rotated">
+                        <PatternLayout pattern="$pattern"/>
+                        <Policies>
+                            <TimeBasedTriggeringPolicy/>
+                            <OnStartupTriggeringPolicy/>
+                        </Policies>
+                    </RollingRandomAccessFile>
+                </Appenders>
+                <Loggers>
+                    <Root level="info">
+                        <AppenderRef ref="SysOut"/>
+                        <AppenderRef ref="File"/>
+                    </Root>
+                </Loggers>
+            </Configuration>
+        """.trimIndent()
+        File(gameDir, "log4j2-launcher.xml").apply { writeText(xml) }
+    }.onFailure {
+        android.util.Log.w("MineportGame", "写 log4j2-launcher.xml 失败: " + it.message)
+    }.getOrNull()
 
     /** 从 [versionId] 沿 inheritsFrom 往上读，最多 8 层，防止环。 */
     private fun loadChain(rootDir: File, versionId: String): List<VersionJson> {
