@@ -72,12 +72,12 @@ git -c http.sslBackend=openssl -c http.sslCAInfo=X:/android/build/merged-ca.pem 
 
 ## 七、新会话接手建议
 
-1. 先读 `android\docs\UX-BACKLOG.md`（UX-14~22 全部设计）与 `android\docs\AI-COLLAB.md`（与豆包协作的规矩）
+1. 先读 `docs/INDEX.md`（导航）与三份权威文档：`docs/项目纲领.md`（做什么/到哪了）、`docs/决策台账.md`（为什么 的 D 编号）、本文件（进度快照）；协作规矩见 `docs/AI-COLLAB.md`。旧 `UX-BACKLOG.md` 不在仓库里（UX-14~22 的设计已落进代码与台账）
 2. `git log --oneline -15` 看最近做了哪些
 3. 工作树干净；UX-21 收尾在 `0919c8b`（D99），UX-14/15/18 在 `5d49099`（D100/D101/D102），附属内容 `4baf1b8`（D103），安装页 `8ece7f3`（D104），动效令牌 `10f6f6c`（D105），顶栏压缩 `e247d4a`（D106），小球吸附 `63b14d9`（D107），首页三栏 `cfa6e71`（D108），内容分页 `76e0a1d`（D109），主题包 `230f77b`（D110），UX-22 T1–T6 在 `05cff16`/`ded0781`/`bb6b3ae`/`96473ac`/`d4583b7`/`5ec473a`（D111–D116），Forge 安装器 `c7c5c96`（D117）、Forge 执行器 + 安装页接线 `987d716`（D118）、Forge 启动路径 `2b295a8`（D119）、多 processor 连跑 + 诊断 `594fac5`（D120）、免重启 `649cba8`（D121）、首页封面立等距方块 `3887341`（D122）、main 限流改总次数 + FART exit 风险 `a0c1e01`（D123）、只看已装与卸载 `5059032`/`d985cec`（D124）、删版本可选清目录 `8aa42bb`（D125）、主题预设 `d040a38`、Forge 目录名对齐 `c7e2b3d`（D126）、版本已装标记 `48f93f3`（D127）、失败上屏 `7b6186f`（D128）
-4. 下一步优先级：① **真机回归**（当前手头没有手机，全部靠静态自检）：UX-22 六个动画、Forge 安装全过程（要真机跑 6 个 processor，arm64 上耗时与内存峰值未知）、Forge 进标题界面、附属内容四个分类 ② 若手机仍不在：UX-17 下载页三栏、UX-19 主题包打磨、UX-22 的「下载箭头/齿轮」接进下载页与设置页的滚动联动 ③ Forge 的 NeoForge 分支（首发不做，但 install_profile 结构相同）
+4. 下一步优先级：① **手机归还后先做真机回归**：Fabric 实例启动（先 `1.20.1 + Fabric 0.20.1`，比 26.4-pre-2 稳）→ 看是否停在 D165 的 Java 版本提示 → 直通层 P0 → Forge 进标题界面 → UX-22 六个动画 ② 手机不在时能做的只剩纯逻辑/文档：native 剖析器（M3 方案 1，要 NDK + 无真机验证，风险高）与 M4 细节；M3 基线测量必须真机 ③ 新加载器：Quilt 的 meta 服务 2026-12-05 复核仍不可达（`meta.quiltmc.net` fetch failed），源码已在 `install/QuiltLoaderInstaller.kt` 但**先别接**，避免装出跑不起来的加载器；NeoForge 与 Forge 一起后置
 5. 真机已验证：rail 五项切换、个性化页主题/主色切换、更多页、下载页空状态。**待验**：编辑模式轮盘在游戏内表现（需要能进游戏）、个性化页深色模式、关闭动效开关后的页面切换
-6. 截图流程（PowerShell 5.1 不支持 `-AsByteStream`）：`adb shell screencap -p /sdcard/ui.png` 再 `adb pull`；**点击坐标要用 `adb shell uiautomator dump` 取的 bounds**（截图预览 1960 宽 vs 实际 2712，按预览坐标点会点空）；静态自检三件套：`scripts/check-sources.mjs`（75 files / 16122 lines）/ `check-ui.mjs`（300 项）/ `check-touch.mjs`（83 项）；Forge 逻辑另有 `python scripts/forge-verify.py`（PC 侧跑完 6 个 processor 并校验 SHA1）
+6. 截图流程（PowerShell 5.1 不支持 `-AsByteStream`）：`adb shell screencap -p /sdcard/ui.png` 再 `adb pull`；**点击坐标要用 `adb shell uiautomator dump` 取的 bounds**（截图预览 1960 宽 vs 实际 2712，按预览坐标点会点空）；静态自检三件套：`scripts/check-sources.mjs`（109 files / 34,864 lines）/ `check-ui.mjs`（306 项）/ `check-touch.mjs`（103 项）；Forge 逻辑另有 `python scripts/forge-verify.py`（PC 侧跑完 6 个 processor 并校验 SHA1）
 
 ## 2026-11-28 16:25 进度快照（用户要重启电脑开虚拟化，会话可能中断）
 
