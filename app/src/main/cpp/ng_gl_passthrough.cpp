@@ -751,16 +751,76 @@ PASS_V(glDrawElementsBaseVertex, (GLenum m, GLsizei count, GLenum type, const vo
 PASS_V(glPrimitiveRestartIndex, (GLuint idx), (idx))
 PASS_V(glGetVertexAttribiv, (GLuint i, GLenum p, GLint* v), (i, p, v))
 
-// GLES 没有 MultiDraw（GL 3.3 才有）。真用到时要在循环里展开，属 P2。
+// GLES 没有 MultiDraw（GL 3.3 才有）。这里按循环展开，每个子 draw 都落到 GLES 的
+// glDrawElements / glDrawArrays / glDrawElementsBaseVertex 上。
+// 为什么不能空实现：Sodium 的 chunk 渲染走 multi-draw，空实现会把整片地形吞掉
+// （真机现象：世界里只有零星方块和实体被画出来，大片地形消失且没有报错）。
 GLAPI void glMultiDrawElements(GLenum mode, const GLsizei* counts, GLenum type, const void* const* indices, GLsizei n) {
+    using Fn = void (*)(GLenum, GLsizei, GLenum, const void*);
+    static Fn draw = get<Fn>("glDrawElements");
     static bool warned = false;
-    if (!warned) { warned = true; LOGE("glMultiDrawElements 未实现（P2）"); }
-    (void) mode; (void) counts; (void) type; (void) indices; (void) n;
+    if (draw == nullptr || counts == nullptr || indices == nullptr) {
+        if (!warned) { warned = true; LOGE("glMultiDrawElements: glDrawElements 不可用，整批跳过"); }
+        return;
+    }
+    static int calls = 0;
+    if (calls++ == 0) LOGI("glMultiDrawElements 展开为多次 glDrawElements（n=%d）", n);
+    for (GLsizei i = 0; i < n; i++) {
+        if (counts[i] > 0 && indices[i] != nullptr) draw(mode, counts[i], type, indices[i]);
+    }
 }
 GLAPI void glMultiDrawArrays(GLenum mode, const GLint* first, const GLsizei* count, GLsizei n) {
+    using Fn = void (*)(GLenum, GLint, GLsizei);
+    static Fn draw = get<Fn>("glDrawArrays");
     static bool warned = false;
-    if (!warned) { warned = true; LOGE("glMultiDrawArrays 未实现（P2）"); }
-    (void) mode; (void) first; (void) count; (void) n;
+    if (draw == nullptr || first == nullptr || count == nullptr) {
+        if (!warned) { warned = true; LOGE("glMultiDrawArrays: glDrawArrays 不可用，整批跳过"); }
+        return;
+    }
+    static int calls = 0;
+    if (calls++ == 0) LOGI("glMultiDrawArrays 展开为多次 glDrawArrays（n=%d）", n);
+    for (GLsizei i = 0; i < n; i++) {
+        if (count[i] > 0) draw(mode, first[i], count[i]);
+    }
+}
+// GLES 3.2 有 glDrawElementsBaseVertex，但没有对应的 multi-draw 版本（GL 3.3 独有）。
+// Sodium 的 chunk 渲染器会直接调它，所以这里同样按循环展开。
+GLAPI void glMultiDrawElementsBaseVertex(GLenum mode, const GLsizei* counts, GLenum type,
+                                         const void* const* indices, GLsizei n, const GLint* baseVertex) {
+    using Fn = void (*)(GLenum, GLsizei, GLenum, const void*, GLint);
+    static Fn draw = get<Fn>("glDrawElementsBaseVertex");
+    static bool warned = false;
+    if (draw == nullptr || counts == nullptr || indices == nullptr) {
+        if (!warned) { warned = true; LOGE("glMultiDrawElementsBaseVertex: glDrawElementsBaseVertex 不可用，整批跳过"); }
+        return;
+    }
+    static int calls = 0;
+    static long long totalIdx = 0;
+    int emitted = 0;
+    long long idx = 0;
+    if (calls == 0 && n > 0) {
+        // 首次调用把前几项原样打出来：分不清「counts 全 0」还是「indices 全空」时，
+        // 这行能直接给出答案（indices 的 0 是合法的 buffer 偏移，不是空指针）。
+        LOGI("multiDrawBaseVertex 首调：n=%d counts=%d,%d,%d,%d indices=%p,%p,%p,%p base=%d,%d",
+             n, counts[0], n > 1 ? counts[1] : -1, n > 2 ? counts[2] : -1, n > 3 ? counts[3] : -1,
+             (void*) (n > 0 ? indices[0] : nullptr), (void*) (n > 1 ? indices[1] : nullptr),
+             (void*) (n > 2 ? indices[2] : nullptr), (void*) (n > 3 ? indices[3] : nullptr),
+             baseVertex ? baseVertex[0] : -1, (baseVertex && n > 1) ? baseVertex[1] : -1);
+    }
+    for (GLsizei i = 0; i < n; i++) {
+        // indices[i] == 0 是合法的（ELEMENT_ARRAY_BUFFER 偏移 0），不能当空指针跳过。
+        if (counts[i] > 0) {
+            draw(mode, counts[i], type, indices[i], baseVertex != nullptr ? baseVertex[i] : 0);
+            emitted++;
+            idx += counts[i];
+        }
+    }
+    calls++;
+    totalIdx += idx;
+    if (calls == 1 || calls % 300 == 0) {
+        LOGI("multiDrawBaseVertex #%d：n=%d 实际 draw=%d 本次索引=%lld 累计索引=%lld",
+             calls, n, emitted, idx, totalIdx);
+    }
 }
 
 // ---- Shader / uniform ----
