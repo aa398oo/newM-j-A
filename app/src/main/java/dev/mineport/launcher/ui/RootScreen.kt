@@ -3,6 +3,7 @@ package dev.mineport.launcher.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -161,16 +162,24 @@ fun RootScreen() {
                 navController = navController,
                 startDestination = "home",
                 // 页面切换：淡入 + 轻微右移。横屏下横向位移比纵向更贴合「往左推进一层」的层级感。
+                // 页面切换：软弹簧推入（阻尼 0.6 会有一点点过冲，手感更「活」），
+                // 位移 18dp 左右——横屏下横向位移比纵向更贴合「往左推进一层」的层级感。
                 enterTransition = {
-                    val ms = if (animations) Motion.ScreenMs else 0
-                    fadeIn(tween(ms, easing = Motion.Ease)) +
-                        slideInHorizontally(tween(ms, easing = Motion.Ease)) { it / 24 }
+                    if (!animations) {
+                        fadeIn(tween(0))
+                    } else {
+                        fadeIn(spring(dampingRatio = 0.6f, stiffness = 380f)) +
+                            slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { it / 18 }
+                    }
                 },
                 exitTransition = { fadeOut(tween(if (animations) Motion.ExitMs else 0, easing = Motion.Ease)) },
                 popEnterTransition = {
-                    val ms = if (animations) Motion.ScreenMs else 0
-                    fadeIn(tween(ms, easing = Motion.Ease)) +
-                        slideInHorizontally(tween(ms, easing = Motion.Ease)) { -it / 24 }
+                    if (!animations) {
+                        fadeIn(tween(0))
+                    } else {
+                        fadeIn(spring(dampingRatio = 0.6f, stiffness = 380f)) +
+                            slideInHorizontally(spring(dampingRatio = 0.6f, stiffness = 380f)) { -it / 18 }
+                    }
                 },
                 popExitTransition = { fadeOut(tween(if (animations) Motion.ExitMs else 0, easing = Motion.Ease)) }
             ) {

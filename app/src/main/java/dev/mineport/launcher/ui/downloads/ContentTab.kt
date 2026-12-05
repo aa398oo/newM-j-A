@@ -1,5 +1,11 @@
 package dev.mineport.launcher.ui.downloads
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +45,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.mineport.launcher.data.GameInstance
@@ -48,8 +56,12 @@ import dev.mineport.launcher.mod.ContentInstaller
 import dev.mineport.launcher.mod.ModCompat
 import dev.mineport.launcher.mod.ModrinthHit
 import dev.mineport.launcher.mod.ModrinthClient
+import dev.mineport.launcher.mod.ModrinthFormat
 import dev.mineport.launcher.mod.ProjectType
 import dev.mineport.launcher.ui.components.EmptyState
+import dev.mineport.launcher.ui.components.RemoteIcon
+import dev.mineport.launcher.ui.components.RemoteImage
+import dev.mineport.launcher.ui.motion.Motion
 import dev.mineport.launcher.ui.motion.PixelDotsLoading
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,6 +133,13 @@ fun ContentTab(
         else hits.filter { ContentInstaller.isInstalled(instanceDir, kind, it.slug) }
     }
     var active by remember { mutableStateOf<ModrinthHit?>(null) }
+    // 详情页：点卡片进入。用单独状态而不是导航路由——下载页本身就在 AnimatedContent 里，
+    // 再进一层 NavHost 会让返回键行为变复杂（返回该回列表，不是回首页）。
+    var detail by remember { mutableStateOf<ModrinthHit?>(null) }
+    var lastDetail by remember { mutableStateOf<ModrinthHit?>(null) }
+    LaunchedEffect(detail) { if (detail != null) lastDetail = detail }
+    // 系统返回键先关详情页，而不是把整个下载页退掉（详情是覆盖层，不是导航路由）。
+    androidx.activity.compose.BackHandler(enabled = detail != null) { detail = null }
     var message by remember { mutableStateOf<String?>(null) }
     // 待确认的「需要 GL 3.3」模组；非空时弹一次警告。
     var pendingGl by remember { mutableStateOf<ModrinthHit?>(null) }
@@ -228,6 +247,7 @@ fun ContentTab(
             append(installedHere)
         }
     }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -325,7 +345,9 @@ fun ContentTab(
                         ContentRow(
                             hit = hit,
                             installed = installed,
-                            onClick = { install(hit) },
+                            kind = kind,
+                            onClick = { detail = hit },
+                            onInstall = { install(hit) },
                             onUninstall = if (installed) ({ uninstall(hit) }) else null
                         )
                     }
@@ -355,6 +377,34 @@ fun ContentTab(
                         }
                     }
                 }
+            }
+        }
+    }
+
+        AnimatedVisibility(
+            visible = detail != null,
+            enter = fadeIn(tween(Motion.SmallMs)) +
+                slideInHorizontally(tween(Motion.MediumMs)) { it / 6 },
+            exit = fadeOut(tween(Motion.ExitMs)) +
+                slideOutHorizontally(tween(Motion.ExitMs)) { it / 10 }
+        ) {
+            val shown = lastDetail
+            if (shown != null) {
+                val detailInstalled = remember(shown.project_id, installedTick, kind, instanceDir) {
+                    ContentInstaller.isInstalled(instanceDir, kind, shown.slug)
+                }
+                ContentDetailScreen(
+                    hit = shown,
+                    kind = kind,
+                    gameVersion = instance.minecraftVersion,
+                    loader = loaderName,
+                    installed = detailInstalled,
+                    busy = active != null,
+                    stage = progressText,
+                    onBack = { detail = null },
+                    onInstall = { install(shown) },
+                    onUninstall = { uninstall(shown) }
+                )
             }
         }
     }
@@ -402,62 +452,98 @@ fun ContentTab(
 private fun ContentRow(
     hit: ModrinthHit,
     installed: Boolean,
+    kind: ProjectType,
     onClick: () -> Unit,
+    onInstall: () -> Unit,
     onUninstall: (() -> Unit)? = null
 ) {
     val cs = MaterialTheme.colorScheme
     val pressSource = remember { MutableInteractionSource() }
+    // 地图用第一张截图当封面：地图列表里一张地形图比项目图标更好认。
+    val cover = if (kind == ProjectType.MAP) hit.gallery.firstOrNull() else null
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().pressScale(pressSource),
         interactionSource = pressSource
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 没有图片加载库，图标位置用首字母色块——比留白或用外链图片干净。
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(cs.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    hit.title.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onPrimaryContainer
+            if (cover != null) {
+                RemoteImage(
+                    url = cover,
+                    modifier = Modifier.size(width = 116.dp, height = 66.dp).clip(RoundedCornerShape(10.dp)),
+                    widthHint = 420,
+                    contentScale = ContentScale.Crop
                 )
+            } else {
+                RemoteIcon(url = hit.icon_url, size = 54.dp, corner = 14.dp)
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(hit.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        hit.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (installed) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "已装",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(cs.primaryContainer.copy(alpha = 0.7f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                if (hit.author.isNotBlank()) {
+                    Text(
+                        "by " + hit.author,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    hit.description,
+                    hit.description.ifBlank { "（无简介）" },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MetaText("↓ " + ModrinthFormat.downloads(hit.downloads))
+                    MetaDot()
+                    MetaText(ModrinthFormat.relative(hit.date_modified))
+                    val tags = hit.display_categories.filter { it != "fabric" && it != "forge" && it != "quilt" && it != "neoforge" }
+                        .take(2)
+                    tags.forEach { category ->
+                        MetaDot()
+                        MetaText(ModrinthFormat.category(category))
+                    }
+                }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    formatDownloads(hit.downloads),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant
-                )
-                Text(
-                    if (installed) "已装 · 重装" else "安装",
+                    if (installed) "重装" else "安装",
                     style = MaterialTheme.typography.labelLarge,
                     color = cs.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .clickable(onClick = onClick)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .clickable(onClick = onInstall)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
-                // 卸载放在「已装」下面：能装就得能删，但删是破坏性操作，别做得比装更显眼。
                 if (installed && onUninstall != null) {
                     Text(
                         "卸载",
@@ -466,12 +552,32 @@ private fun ContentRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable(onClick = onUninstall)
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .padding(horizontal = 10.dp, vertical = 2.dp)
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun MetaText(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun MetaDot() {
+    Text(
+        "·",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.outline,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
 }
 
 private fun sampleQuery(kind: ProjectType): String = when (kind) {

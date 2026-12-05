@@ -76,6 +76,19 @@ object Motion {
     /** 按压回弹：阻尼 0.8 + 中刚度，按下有回落但不晃。 */
     val PressSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)
 
+    /**
+     * 页面/内容转场用的软弹簧：阻尼 0.6、刚度 380，滑到位时会有一点点过冲。
+     * 比 tween 更有「推入」的手感，但不会像 [BouncySpring] 那样弹得夸张，
+     * 所以翻页、详情页推入、大卡片进场都用它。
+     */
+    val SoftSpring = spring<Float>(dampingRatio = 0.6f, stiffness = 380f)
+
+    /**
+     * 小控件用的弹跳弹簧：阻尼 0.45、刚度 700，chip 选中、图标切换时「啪」一下。
+     * 只给面积小的元素用；大面积过冲会显得晃。
+     */
+    val BouncySpring = spring<Float>(dampingRatio = 0.45f, stiffness = 700f)
+
     /** 四档 tween，直接给 animateFloatAsState / Animatable 用。 */
     val Micro: TweenSpec<Float> = tween(durationMillis = MicroMs, easing = Ease)
     val Small: TweenSpec<Float> = tween(durationMillis = SmallMs, easing = Ease)
@@ -99,7 +112,7 @@ val LocalAnimationsEnabled = staticCompositionLocalOf { true }
 @Composable
 fun Modifier.pressScale(
     source: MutableInteractionSource,
-    scaleWhenPressed: Float = 0.97f
+    scaleWhenPressed: Float = 0.96f
 ): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(

@@ -208,9 +208,13 @@ fun InstancesScreen(container: AppContainer, onBack: (() -> Unit)? = null) {
                 }
             }
             items(instances, key = { it.id }) { instance ->
+                // 每张卡一个 interactionSource：点任何位置（含齿轮/启动以外的区域）都有回弹，
+                // 列表滚动时不会互相干扰。
+                val cardSource = remember { MutableInteractionSource() }
                 Card(
                     modifier = Modifier.fillMaxWidth().animateItem()
-                        .clickable { editing = instance }
+                        .pressScale(cardSource)
+                        .clickable(interactionSource = cardSource, indication = null) { editing = instance }
                 ) {
                     Row(
                         Modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth(),

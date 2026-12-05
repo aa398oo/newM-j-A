@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import dev.mineport.launcher.ui.motion.pressScale
 import dev.mineport.launcher.ui.motion.Motion
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.mineport.launcher.AppContainer
 import dev.mineport.launcher.data.GameInstance
@@ -62,6 +65,7 @@ import dev.mineport.launcher.download.VersionManifest
 import dev.mineport.launcher.download.VersionManifestClient
 import dev.mineport.launcher.mod.ProjectType
 import dev.mineport.launcher.ui.components.EmptyState
+import dev.mineport.launcher.ui.components.VersionGlyph
 import dev.mineport.launcher.ui.motion.PixelDotsLoading
 import java.io.File
 
@@ -331,17 +335,39 @@ private fun DownloadTopBar(
 @Composable
 private fun TabChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    // 底色/字色走 180ms tween，选中缩放走弹跳 spring：切换分类时 chip 像被「按」下去一点。
+    val background by animateColorAsState(
+        targetValue = if (selected) cs.primary else cs.surfaceContainerHigh,
+        animationSpec = tween(Motion.SmallMs, easing = Motion.Ease),
+        label = "tabChipBg"
+    )
+    val foreground by animateColorAsState(
+        targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+        animationSpec = tween(Motion.SmallMs, easing = Motion.Ease),
+        label = "tabChipFg"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.03f else 0.98f,
+        animationSpec = Motion.BouncySpring,
+        label = "tabChipScale"
+    )
+    val source = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(50))
-            .background(if (selected) cs.primary else cs.surfaceContainerHigh)
-            .clickable(onClick = onClick)
+            .background(background)
+            .pressScale(source, scaleWhenPressed = 0.98f)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 7.dp)
     ) {
         Text(
             label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) cs.onPrimary else cs.onSurfaceVariant
+            color = foreground
         )
     }
 }
@@ -496,32 +522,45 @@ private fun VersionList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        version.id,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f)
+                    // 版本号前面的方块图标：正式版是草方块，快照是石头（见 VersionGlyph）。
+                    VersionGlyph(
+                        size = 30.dp,
+                        snapshot = version.type != "release",
+                        modifier = Modifier.padding(end = 2.dp)
                     )
-                    if (version.id in installed) {
-                        // 「已装」比「进去看看再装一次」重要：列表里一眼能认出来。
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                version.id,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (version.id in installed) {
+                                Spacer(Modifier.width(7.dp))
+                                // 「已装」比「进去看看再装一次」重要：列表里一眼能认出来。
+                                Text(
+                                    "已装",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
                         Text(
-                            "已装",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(MaterialTheme.colorScheme.primaryContainer)
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                            typeLabel(version.type) + " · " + releaseDate(version.releaseTime),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
-                        Spacer(Modifier.width(8.dp))
                     }
-                    Text(
-                        typeLabel(version.type) + " · " + version.releaseTime.take(10),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "›",
@@ -532,6 +571,12 @@ private fun VersionList(
             }
         }
     }
+}
+
+/** 「2026-09-15T19:23:00+08:00」→「2026/09/15 19:23」。 */
+private fun releaseDate(raw: String): String {
+    if (raw.length < 16) return raw
+    return raw.take(10).replace('-', '/') + " " + raw.substring(11, 16)
 }
 
 private fun typeLabel(type: String): String = when (type) {

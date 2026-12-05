@@ -2,6 +2,7 @@ package dev.mineport.launcher.ui.more
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,7 @@ import dev.mineport.launcher.BuildConfig
 import dev.mineport.launcher.device.DeviceProfile
 import dev.mineport.launcher.ui.components.PageHeader
 import dev.mineport.launcher.ui.motion.EnterFromBottom
+import dev.mineport.launcher.ui.motion.pressScale
 import dev.mineport.launcher.ui.theme.MonoFontFamily
 
 /**
@@ -146,7 +148,7 @@ fun MoreScreen(
                         MoreRow(
                             icon = Icons.Filled.Science,
                             title = "GL 3.3 直通层",
-                            subtitle = "P0 进行中：入口 180/200，还跑不了游戏",
+                            subtitle = "自研 GL 3.3 → GLES 3.2：Sodium 已能跑，实验性",
                             onClick = { help = HelpTopic.Gl33 }
                         )
                     }
@@ -211,10 +213,12 @@ private fun MoreRow(
     subtitle: String,
     onClick: () -> Unit
 ) {
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .pressScale(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -16,7 +16,21 @@ data class ModrinthHit(
     val title: String = "",
     val description: String = "",
     val downloads: Long = 0,
-    val icon_url: String? = null
+    val icon_url: String? = null,
+    // 下面是列表卡片要用的信息：作者、标签、更新日期、截图。Modrinth 的 search 一次就全给了，
+    // 不用为每张卡再请求一次详情，否则一屏 20 张就是 20 个请求。
+    val author: String = "",
+    val organization: String? = null,
+    val categories: List<String> = emptyList(),
+    val display_categories: List<String> = emptyList(),
+    val versions: List<String> = emptyList(),
+    val follows: Long = 0,
+    val date_modified: String = "",
+    val latest_version: String = "",
+    val gallery: List<String> = emptyList(),
+    val color: Long? = null,
+    val client_side: String = "",
+    val server_side: String = ""
 )
 
 @Serializable
@@ -30,10 +44,13 @@ data class ModrinthVersion(
     val id: String = "",
     val project_id: String = "",
     val version_number: String = "",
+    val name: String = "",
     val game_versions: List<String> = emptyList(),
     val loaders: List<String> = emptyList(),
     val files: List<ModrinthFile> = emptyList(),
-    val dependencies: List<ModrinthDependency> = emptyList()
+    val dependencies: List<ModrinthDependency> = emptyList(),
+    val date_published: String = "",
+    val downloads: Long = 0
 )
 
 @Serializable
@@ -54,6 +71,64 @@ data class ModrinthDependency(
     val version_id: String? = null,
     val project_id: String? = null,
     val dependency_type: String = ""
+)
+
+/**
+ * 项目详情（`GET /v2/project/{id|slug}`）。
+ *
+ * `body` 是 Markdown 正文，下载页只做「去标记后的纯文本」展示，
+ * 不引 Markdown 渲染器（又是一套依赖）。
+ */
+@Serializable
+data class ModrinthProject(
+    val id: String = "",
+    val slug: String = "",
+    val title: String = "",
+    val description: String = "",
+    val body: String = "",
+    val icon_url: String? = null,
+    val gallery: List<ModrinthGalleryImage> = emptyList(),
+    val categories: List<String> = emptyList(),
+    val downloads: Long = 0,
+    val followers: Long = 0,
+    val published: String = "",
+    val updated: String = "",
+    val license: ModrinthLicense? = null,
+    val team: String = "",
+    val color: Long? = null,
+    val client_side: String = "",
+    val server_side: String = "",
+    val issues_url: String? = null,
+    val source_url: String? = null,
+    val wiki_url: String? = null
+)
+
+@Serializable
+data class ModrinthGalleryImage(
+    val url: String = "",
+    val raw_url: String = "",
+    val featured: Boolean = false,
+    val title: String? = null,
+    val description: String? = null
+)
+
+@Serializable
+data class ModrinthLicense(
+    val id: String = "",
+    val name: String = "",
+    val url: String? = null
+)
+
+@Serializable
+data class ModrinthTeamMember(
+    val role: String = "",
+    val user: ModrinthTeamUser = ModrinthTeamUser()
+)
+
+@Serializable
+data class ModrinthTeamUser(
+    val username: String = "",
+    val name: String? = null
 )
 
 /**
@@ -181,6 +256,31 @@ object ModrinthClient {
         }
     }
 
+    /**
+     * 项目详情：图标、截图、正文、许可、团队。详情页一进来只请求这一个接口。
+     */
+    suspend fun project(idOrSlug: String): Result<ModrinthProject> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(json.decodeFromString<ModrinthProject>(Http.get("$BASE/project/$idOrSlug")))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 团队用户名（详情页「作者」位）。免费接口，取 owner 角色优先。
+     * 失败返回空列表——调用方用搜索结果的 author 兜底。
+     */
+    suspend fun teamMembers(teamId: String): List<String> = withContext(Dispatchers.IO) {
+        try {
+            val members = json.decodeFromString<List<ModrinthTeamMember>>(Http.get("$BASE/team/$teamId/members"))
+            val owners = members.filter { it.role.equals("owner", ignoreCase = true) }
+            (owners.ifEmpty { members }).mapNotNull { it.user.name ?: it.user.username }.filter { it.isNotBlank() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     data class ResolvedMod(val version: ModrinthVersion, val requiredBy: String)
 
     /**
@@ -261,5 +361,91 @@ object ModInstaller {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+}
+/**
+ * 下载页的展示格式化。
+ *
+ * 集中放这里而不是散在 Compose 里：列表、卡片、详情页三处的「1980 万」「5 天前」
+ * 必须同一套格式，否则同一条数据在两个地方显示不同。
+ */
+object ModrinthFormat {
+
+    /** 下载量：1.2 亿 / 1980 万 / 12.3 万 / 4567。 */
+    fun downloads(count: Long): String = when {
+        count >= 100_000_000 -> trim(count / 100_000_000.0) + " 亿"
+        count >= 10_000 -> trim(count / 10_000.0) + " 万"
+        else -> count.toString()
+    }
+
+    private fun trim(value: Double): String {
+        val rounded = kotlin.math.round(value * 10) / 10
+        return if (rounded % 1.0 == 0.0) rounded.toInt().toString() else rounded.toString()
+    }
+
+    /** 「2026-11-28T21:19:28+00:00」→「5 天前」。解析失败就退回日期部分。 */
+    fun relative(iso: String): String {
+        if (iso.isBlank()) return ""
+        val instant = runCatching {
+            java.time.Instant.parse(iso.replace("+00:00", "Z"))
+        }.getOrNull() ?: return iso.take(10)
+        val days = java.time.Duration.between(instant, java.time.Instant.now()).toDays()
+        return when {
+            days <= 0L -> "今天"
+            days == 1L -> "昨天"
+            days < 30L -> "$days 天前"
+            days < 365L -> "${days / 30} 个月前"
+            else -> "${days / 365} 年前"
+        }
+    }
+
+    /** 「2026-11-28T21:19:28+00:00」→「2026/11/28」。 */
+    fun date(iso: String): String {
+        if (iso.length < 10) return iso
+        return iso.take(10).replace('-', '/')
+    }
+
+    /** 「2026-11-28T21:19:28+00:00」→「2026/11/28 21:19」。 */
+    fun dateTime(iso: String): String {
+        if (iso.length < 16) return date(iso)
+        return date(iso) + " " + iso.substring(11, 16)
+    }
+
+    private val CATEGORY_LABELS = mapOf(
+        "fabric" to "Fabric", "forge" to "Forge", "neoforge" to "NeoForge", "quilt" to "Quilt",
+        "optimization" to "性能优化", "adventure" to "冒险", "decoration" to "装饰",
+        "technology" to "科技", "magic" to "魔法", "worldgen" to "世界生成",
+        "mobs" to "生物", "utility" to "实用", "library" to "前置库", "storage" to "存储",
+        "equipment" to "装备", "food" to "食物", "game-mechanics" to "机制",
+        "transportation" to "交通", "client" to "客户端", "server" to "服务端",
+        "multiplayer" to "多人", "lightweight" to "轻量", "realistic" to "写实",
+        "simplistic" to "极简", "combat" to "战斗", "structures" to "结构",
+        "biomes" to "群系", "dimensions" to "维度", "challenge" to "挑战",
+        "hardcore" to "硬核", "vanilla-like" to "原版风", "management" to "管理",
+        "economy" to "经济", "minigame" to "小游戏", "parkour" to "跑酷",
+        "puzzle" to "解谜", "quests" to "任务", "social" to "社交"
+    )
+
+    /** 英文分类 id → 中文标签；未知的转成首字母大写。 */
+    fun category(id: String): String = CATEGORY_LABELS[id]
+        ?: id.replace('-', ' ').replaceFirstChar { it.uppercase() }
+
+    /**
+     * 从 Markdown 正文提取纯文本段落。
+     *
+     * 只做下载页要用的最小处理：去掉图片、标题井号、强调符号、链接目标，
+     * 保留段落换行。真正的 Markdown 渲染要引入解析器，不值得为一段简介加依赖。
+     */
+    fun plainBody(markdown: String, limit: Int = 4000): String {
+        if (markdown.isBlank()) return ""
+        var text = markdown
+        text = text.replace(Regex("!\\[[^\\]]*]\\([^)]*\\)"), "")
+        text = text.replace(Regex("\\[([^\\]]*)]\\([^)]*\\)"), "$1")
+        text = text.replace(Regex("(?m)^#{1,6}\\s*"), "")
+        text = text.replace(Regex("\\*\\*|__|~~|`"), "")
+        text = text.replace(Regex("(?m)^\\s*[-*+]\\s+"), "· ")
+        text = text.replace(Regex("\\n{3,}"), "\n\n")
+        text = text.trim()
+        return if (text.length > limit) text.take(limit).trimEnd() + "…" else text
     }
 }

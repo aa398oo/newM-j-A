@@ -420,7 +420,16 @@ private fun GalleryCard(
     } else {
         BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     }
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), border = border) {
+    // 卡片自己不是 clickable 变体，按压态由外层 clickable 的 interactionSource 提供，
+    // 这样 pressScale 才能和点击共享同一个 source（见 Motion.pressScale）。
+    val source = remember { MutableInteractionSource() }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+        border = border
+    ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LoaderChip(instance.loader)
@@ -454,9 +463,12 @@ private fun GalleryCard(
 
 @Composable
 private fun NewCard(onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
     Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScale(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
@@ -567,4 +579,3 @@ private fun GuideStep(index: Int, title: String, detail: String) {
         }
     }
 }
-

@@ -1,5 +1,6 @@
 package dev.mineport.launcher.download
 
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -38,6 +39,53 @@ object Http {
         connectMs: Int = 8000,
         readMs: Int = 20000
     ): String = request("POST", url, json, "application/json", headers, connectMs, readMs)
+
+    /**
+     * 取二进制（图片用）。失败、非 2xx、超过 [maxBytes] 都返回 null。
+     *
+     * 不给图片走 [request]：那边按文本读 + gzip 解码，图片是已经压缩过的二进制，
+     * 再过一遍字符集会坏。这里直接读流，边上限边读，避免一张坏图把内存吃满。
+     */
+    fun getBytes(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        connectMs: Int = 8000,
+        readMs: Int = 20000,
+        maxBytes: Int = 12 * 1024 * 1024
+    ): ByteArray? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = connectMs
+        conn.readTimeout = readMs
+        conn.instanceFollowRedirects = true
+        conn.setRequestProperty("User-Agent", UA)
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        return try {
+            if (conn.responseCode !in 200..299) {
+                null
+            } else {
+                conn.inputStream.use { input ->
+                    val initial = conn.contentLengthLong
+                        .takeIf { it in 1..maxBytes.toLong() }
+                        ?.toInt() ?: 16 * 1024
+                    val out = ByteArrayOutputStream(initial)
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        total += read
+                        if (total > maxBytes) return null
+                        out.write(buf, 0, read)
+                    }
+                    out.toByteArray()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
 
     private fun request(
         method: String,

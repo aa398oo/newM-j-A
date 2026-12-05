@@ -4,6 +4,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import dev.mineport.launcher.ui.motion.Motion
+import dev.mineport.launcher.ui.motion.pressScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -209,18 +216,33 @@ private fun AccentCard(prefs: Prefs) {
 
 @Composable
 private fun AccentDot(color: Color, label: String, selected: Boolean, onClick: () -> Unit) {
+    // 选中：底圈淡入 + 圆点弹到 28dp（BouncySpring，会稍微过冲一下）。
+    // 原来是 if (selected) 28.dp else 24.dp 直接跳，切换主色时像「闪」了一下。
+    val source = remember { MutableInteractionSource() }
+    val ring by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = tween(Motion.SmallMs, easing = Motion.Ease),
+        label = "accentRing"
+    )
+    val dotSize by animateDpAsState(
+        targetValue = if (selected) 28.dp else 24.dp,
+        // SpringSpec 是泛型的：Motion.BouncySpring 是 Float 版，Dp 要单独给一个。
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = 700f),
+        label = "accentDot"
+    )
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
                 .size(40.dp)
+                .pressScale(source, scaleWhenPressed = 0.92f)
                 .clip(CircleShape)
-                .background(if (selected) color.copy(alpha = 0.16f) else Color.Transparent)
-                .clickable(onClick = onClick),
+                .background(color.copy(alpha = 0.16f * ring))
+                .clickable(interactionSource = source, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(if (selected) 28.dp else 24.dp)
+                    .size(dotSize)
                     .clip(CircleShape)
                     .background(color)
                     .border(
