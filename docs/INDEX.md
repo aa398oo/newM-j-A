@@ -42,6 +42,7 @@
 | [../teaser/](../teaser/) | 「超 · 先行预告 II」：`teaser2.mp4` 成片（24s/1080p，简洁/流畅/兼容/个性四主题，无实机画面）+ `render_teaser2.py` + `make_audio2.py` |
 | [../teaser/](../teaser/) | 「超 · 先行预告 II · 界面演示版」：`teaser3.mp4` 成片（24s/1080p，四段都配真机截图，带设备外框与章节进度）+ `render_teaser3.py` + `make_audio3.py` |
 | [../teaser/](../teaser/) | 「超 · 先行预告 II · 全代码界面动画版」：`teaser4.mp4` 成片（27s/1080p，首页/下载页/个性化页全部由 Pillow 逐帧绘制，tab 滑动、列表滚动、主题色整屏切换）+ `render_teaser4.py` + `make_audio4.py` |
+| [../teaser/passthrough/](../teaser/passthrough/) | **「直通层」核心卖点片**：`teaser/passthrough.mp4` 成片（26s/1080p，GL3.3→GLES3.2 直通层，12 个调用被压橙 / 光束绕开 / 双轨脉冲 / 六层深度板 / shader 330→320es / multi-draw 拼合 / 手机进世界）+ HyperFrames 工程（`index.html`/`styles.css`/`scenes.js`）+ `make_audio5.py` |
 | [AI-COLLAB.md](AI-COLLAB.md) | 与外部 AI（豆包）协作的提问模板 |
 | [豆包/](豆包/) | 历次豆包问答存档（8 份） |
 

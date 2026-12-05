@@ -61,3 +61,10 @@ teaser/teaser4.wav
 teaser/teaser3_hq.mp4
 teaser/teaser3_mid.mp4
 teaser/teaser4_hq.mp4
+# 直通层 HTML composition（HyperFrames）：字体 36MB、逐帧/快照/渲染中间件都不入库
+teaser/passthrough/assets/fonts/
+teaser/passthrough/.hyperframes/
+teaser/passthrough/renders/
+teaser/passthrough/stills_v1/
+teaser/passthrough/node_modules/
+teaser/audio5.wav

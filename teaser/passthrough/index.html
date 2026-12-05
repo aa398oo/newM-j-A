@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<title>Mineport · 直通层</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="stage" data-composition-id="main" data-start="0" data-duration="26" data-width="1920" data-height="1080">
+
+  <div class="bg-grid" id="bg-grid"></div>
+  <div class="bg-glow" id="bg-glow"></div>
+  <div class="bg-vignette"></div>
+
+  <div id="hud">
+    <div class="hud-left">
+      <span class="hud-dot"></span>
+      <span class="hud-brand">MINEPORT</span>
+      <span class="hud-sep"></span>
+      <span class="hud-chapter" id="hud-chapter"></span>
+    </div>
+    <div class="hud-right"><span class="hud-idx" id="hud-idx"></span><span class="hud-slash">/</span><span>05</span></div>
+    <div class="hud-bar"><div class="hud-bar-fill" id="hud-fill"></div></div>
+  </div>
+
+  <!-- ============ A · 开场 ============ -->
+  <section class="scene clip" id="sc-a" data-start="0" data-duration="2.6" data-track-index="1">
+    <div class="veil" id="veil-a"></div>
+    <div class="rings" id="rings">
+      <div class="ring" data-r="0"></div>
+      <div class="ring" data-r="1"></div>
+      <div class="ring" data-r="2"></div>
+      <div class="ring ring-core" data-r="3"></div>
+    </div>
+    <div class="a-copy">
+      <div class="eyebrow" id="a-eyebrow">PASSTHROUGH LAYER</div>
+      <h1 class="a-title" id="a-title">直通层</h1>
+      <div class="a-rule" id="a-rule"></div>
+      <div class="a-sub" id="a-sub">Mineport 自研 · GL 3.3 → ES 3.2</div>
+    </div>
+  </section>
+
+  <!-- ============ B · 问题 ============ -->
+  <section class="scene clip" id="sc-b" data-start="2.6" data-duration="4.4" data-track-index="2">
+    <div class="veil" id="veil-b"></div>
+    <div class="sc-head" id="b-head">
+      <span class="sc-num">01</span><span class="sc-dash"></span><span class="sc-label">TRANSLATOR</span>
+    </div>
+    <h2 class="h2" id="b-title">每条调用，都要被改写一遍</h2>
+
+    <div class="b-stage" id="b-stage">
+      <svg class="pipe" viewBox="0 0 1520 520" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="gPipe" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#f5f7f7" stop-opacity="0.1" />
+            <stop offset="0.45" stop-color="#f5f7f7" stop-opacity="0.38" />
+            <stop offset="1" stop-color="#f5f7f7" stop-opacity="0.56" />
+          </linearGradient>
+          <linearGradient id="gFade" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#f5f7f7" stop-opacity="0" />
+            <stop offset="1" stop-color="#f5f7f7" stop-opacity="0.4" />
+          </linearGradient>
+        </defs>
+        <path class="pipe-line" id="pipe-top" d="M1510 130 H1012 C966 130 936 172 902 212 L680 212" />
+        <path class="pipe-line" id="pipe-bot" d="M1510 390 H1012 C966 390 936 348 902 308 L680 308" />
+        <path class="pipe-center" id="pipe-mid" d="M1470 260 H700" />
+        <path class="pipe-fade" d="M680 260 H210" />
+        <path class="pipe-gate" d="M902 200 L902 320" />
+      </svg>
+
+      <div class="blocks" id="blocks"></div>
+
+      <div class="callout" id="b-c1" style="left:1120px;top:54px">GL 3.3 CALL</div>
+      <div class="callout warn" id="b-c2" style="left:806px;top:96px">GL4ES</div>
+      <div class="callout dim" id="b-c3" style="left:120px;top:54px">GL 1.x ONLY</div>
+      <div class="callout" id="b-c4" style="left:1466px;top:404px">GLES 3.2</div>
+    </div>
+
+    <div class="b-notes" id="b-notes">
+      <span><i></i>无深度纹理</span>
+      <span><i></i>无 multi-draw</span>
+      <span><i></i>每帧重写</span>
+    </div>
+  </section>
+
+  <!-- ============ C · 转折 ============ -->
+  <section class="scene clip" id="sc-c" data-start="7" data-duration="2" data-track-index="3">
+    <div class="veil" id="veil-c"></div>
+    <div class="c-beam" id="c-beam"></div>
+    <div class="c-beam c-beam-top" id="c-beam-top"></div>
+    <div class="c-beam c-beam-bot" id="c-beam-bot"></div>
+    <div class="c-haze" id="c-haze"></div>
+    <div class="c-copy">
+      <h2 class="c-big" id="c-big">所以我们绕开了它</h2>
+      <div class="c-sub" id="c-sub">不翻译 · 直接对接 GPU</div>
+    </div>
+  </section>
+
+  <!-- ============ D · 三个技术点 ============ -->
+  <section class="scene clip" id="sc-d" data-start="9" data-duration="8.5" data-track-index="4">
+    <div class="veil" id="veil-d"></div>
+    <div class="sc-head" id="d-head">
+      <span class="sc-num">02</span><span class="sc-dash"></span><span class="sc-label">PASSTHROUGH</span>
+    </div>
+
+    <div class="d-block" id="d1">
+      <div class="d-copy">
+        <div class="eyebrow">1:1 MAPPING</div>
+        <div class="d-big">3.3 <span class="d-arrow">→</span> ES 3.2</div>
+        <div class="d-sub">调用原样下发，不改写、不降级</div>
+      </div>
+      <div class="d-tracks">
+        <div class="track track-top">
+          <span class="track-tag">GL 3.3</span>
+          <span class="track-line"></span>
+        </div>
+        <div class="track track-bot">
+          <span class="track-tag">GLES 3.2</span>
+          <span class="track-line"></span>
+        </div>
+        <div class="track-links" id="tr-links"></div>
+        <div class="pulse" id="pulse1"></div>
+        <div class="pulse" id="pulse2"></div>
+      </div>
+    </div>
+
+    <div class="d-block" id="d2">
+      <div class="d-copy">
+        <div class="eyebrow">DEPTH TEXTURE</div>
+        <div class="d-big">深度纹理</div>
+        <div class="d-sub">FBO 直接透传，不回读、不重建</div>
+      </div>
+      <div class="stack-wrap">
+        <div class="stack-axis"></div>
+        <div class="stack" id="stack">
+          <div class="layer" style="--i:0"><span>DEPTH 0</span></div>
+          <div class="layer" style="--i:1"><span>DEPTH 1</span></div>
+          <div class="layer" style="--i:2"><span>DEPTH 2</span></div>
+          <div class="layer" style="--i:3"><span>DEPTH 3</span></div>
+          <div class="layer" style="--i:4"><span>DEPTH 4</span></div>
+          <div class="layer" style="--i:5"><span>DEPTH 5</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-block" id="d3">
+      <div class="d-copy">
+        <div class="eyebrow">SHADER · MULTI-DRAW</div>
+        <div class="code">
+          <div class="code-row"><span class="c-sign old">-</span><span class="c-old">#version 330 core</span></div>
+          <div class="code-row"><span class="c-sign new">+</span><span class="c-new">#version 320 es</span></div>
+        </div>
+        <div class="d-sub">着色器直译 · 六次绘制一次提交</div>
+      </div>
+      <div class="terrain" id="terrain">
+        <div class="tile" style="--i:0"></div>
+        <div class="tile" style="--i:1"></div>
+        <div class="tile" style="--i:2"></div>
+        <div class="tile" style="--i:3"></div>
+        <div class="tile" style="--i:4"></div>
+        <div class="tile" style="--i:5"></div>
+        <div class="terrain-tag">MULTI-DRAW ×6</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ E · 结果 ============ -->
+  <section class="scene clip" id="sc-e" data-start="17.5" data-duration="5" data-track-index="5">
+    <div class="veil" id="veil-e"></div>
+    <div class="sc-head" id="e-head">
+      <span class="sc-num">03</span><span class="sc-dash"></span><span class="sc-label">RESULT</span>
+    </div>
+    <div class="e-copy">
+      <div class="eyebrow">RUNNING</div>
+      <div class="e-big">它跑起来了</div>
+      <div class="e-sub">58 个模组 · Sodium 进世界 · 地形完整</div>
+    </div>
+    <div class="phone" id="phone">
+      <div class="phone-body">
+        <div class="phone-screen">
+          <div class="ps-sky"></div>
+          <div class="ps-sun"></div>
+          <div class="ps-hills"></div>
+          <div class="ps-particles" id="ps-particles"></div>
+          <div class="ps-top"><span>10:24</span><span class="ps-app">Mineport</span><span>▮▮▮</span></div>
+          <div class="ps-toast">
+            <div class="ps-row"><span class="ps-pulse"></span><span>Loading 58 mods:</span></div>
+            <div class="ps-bar"><i id="ps-bar-fill"></i></div>
+            <div class="ps-mods">Sodium 0.5.7 · Fabric API 0.92.13</div>
+          </div>
+          <div class="ps-fps"><span id="fps-num">60</span> FPS</div>
+        </div>
+      </div>
+      <div class="phone-glow"></div>
+    </div>
+  </section>
+
+  <!-- ============ F · 收尾 ============ -->
+  <section class="scene clip" id="sc-f" data-start="22.5" data-duration="3.5" data-track-index="6">
+    <div class="veil" id="veil-f"></div>
+    <div class="f-wrap">
+      <div class="f-logo" id="f-logo">
+        <div class="f-logo-mark">M</div>
+        <div class="f-sheen" id="f-sheen"></div>
+      </div>
+      <div class="f-name" id="f-name">Mineport</div>
+      <div class="f-tag" id="f-tag">自研直通层 · 为 Java 版而生</div>
+      <div class="f-link" id="f-link">github.com/aa398oo/newM-j-A</div>
+      <div class="f-note" id="f-note">开发中版本，不代表最终品质</div>
+    </div>
+  </section>
+
+</div>
+
+<script src="vendor/gsap.min.js"></script>
+<script src="scenes.js"></script>
+</body>
+</html>
