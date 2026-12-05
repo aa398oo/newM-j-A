@@ -41,10 +41,17 @@ shots/
 # 预告片逐帧与校对图（体积大，脚本可重新生成）
 teaser/frames/
 teaser/frames2/
+teaser/frames3/
 teaser/stills/
 teaser/stills2/
+teaser/stills3/
 teaser/_sheet_check.py
 teaser/_sheet2.py
+teaser/_sheet3.py
+teaser/_probe.py
 teaser/_vf.py
 # 音轨是脚本产物（numpy 合成，秒级重生成），4.6MB 不进仓库；成片 mp4 入库
 teaser/teaser2.wav
+teaser/teaser3.wav
+# 12.6MB 母版只留本机：push 走 SteamTools 加速器，>3MB 的 pack 稳定 HTTP 408
+teaser/teaser3_hq.mp4
