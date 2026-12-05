@@ -41,6 +41,12 @@ class MovePad(
     private var active = false
     private var held: Set<Int> = emptySet()
 
+    /** 本次手势的按下时刻，用来区分「点一下」和「按住移动」。 */
+    private var downAt = 0L
+
+    /** 本次手势是否已经产生过方向键（拖动过）。 */
+    private var moved = false
+
     /** 手指按下：记录锚点，摇杆出现。 */
     fun down(x: Float, y: Float) {
         _anchorX.value = x
@@ -49,8 +55,20 @@ class MovePad(
         _headY.value = 0f
         _visible.value = true
         active = true
+        downAt = clock()
+        moved = false
         applyKeys(emptySet())
     }
+
+    /**
+     * 这次手势算不算「点了一下」：按下后没拖动过方向，且在 [TAP_MAX_MS] 内抬起。
+     *
+     * 宿主管线用它在抬手时补发一次鼠标点击——左半屏整片都是摇杆区，
+     * 如果短按不补点击，标题屏的按钮（中心正好落在半屏分界线左侧）就永远点不到。
+     * 必须在 [up] 之前调用，up 会清掉手势状态。
+     */
+    fun isTapGesture(): Boolean =
+        active && !moved && clock() - downAt <= TAP_MAX_MS
 
     /** 手指拖动：更新摇杆头位置并换算方向。 */
     fun move(x: Float, y: Float) {
@@ -63,7 +81,9 @@ class MovePad(
         val dy: Float = rawDy * scale
         _headX.value = dx
         _headY.value = dy
-        applyKeys(keysFor(dx, dy, len))
+        val keys = keysFor(dx, dy, len)
+        if (keys.isNotEmpty()) moved = true
+        applyKeys(keys)
     }
 
     /** 手指抬起或手势取消：摇杆消失，所有方向键松开。 */
@@ -166,6 +186,9 @@ class MovePad(
 
         /** 双击判定的最大间隔（毫秒）。比系统双击阈值略宽松，摇杆中心是个小圆。 */
         const val CENTER_TAP_MS = 350L
+
+        /** 短按手势的上限（毫秒）：超过它还没拖动，抬手时就不再补发点击。 */
+        const val TAP_MAX_MS = 300L
 
         /** 死区：偏移小于基座半径的这个比例时视为不动。 */
         const val DEAD_ZONE_RATIO = 0.15f

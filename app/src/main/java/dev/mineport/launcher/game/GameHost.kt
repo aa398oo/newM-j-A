@@ -49,6 +49,14 @@ class GameHostLayout @JvmOverloads constructor(
     /** pointerId -> OWNER_* */
     private val owners = SparseIntArray()
 
+    /**
+     * OWNER_MOVE_PAD 手指的按下坐标。
+     *
+     * 左半屏整片都是摇杆区，短按（没拖动）抬手时宿主要在这里补发一次点击，
+     * 否则标题屏中央的按钮（Play Demo World 的中心 x 正好在半屏分界线左边）点不到。
+     */
+    private val padDownPos = android.util.SparseArray<FloatArray>()
+
     /** pointerId -> 当前扇区下标（-1 表示圆内但太靠近中心，无动作） */
     private val wheelIndex = SparseIntArray()
 
@@ -166,6 +174,7 @@ class GameHostLayout @JvmOverloads constructor(
                 } else if (x < width / 2f && movePad != null) {
                     // 左半屏 = 移动摇杆（浮动：按在哪，基座就出现在哪）
                     owners.put(id, OWNER_MOVE_PAD)
+                    padDownPos.put(id, floatArrayOf(x, y))
                     movePad?.down(x, y)
                 } else {
                     owners.put(id, OWNER_GAME)
@@ -288,9 +297,10 @@ class GameHostLayout @JvmOverloads constructor(
                 disarmBallLongPress()
                 ballDragging = false
                 applyPadPosition()
-                for (i in 0 until ev.pointerCount) endPointer(ev.getPointerId(i))
+                for (i in 0 until ev.pointerCount) endPointer(ev.getPointerId(i), cancelled = true)
                 wheelIndex.clear()
                 owners.clear()
+                padDownPos.clear()
                 movePad?.up()
                 injector.cancelAll()
             }
@@ -387,7 +397,14 @@ class GameHostLayout @JvmOverloads constructor(
     private fun endPointer(id: Int, cancelled: Boolean = false) {
         if (ballPressId == id) disarmBallLongPress()
         when (owners.get(id, OWNER_GAME)) {
-            OWNER_MOVE_PAD -> movePad?.up()
+            OWNER_MOVE_PAD -> {
+                // 短按且没拖动 = 用户想「点一下」，补发一次鼠标点击（标题屏按钮、挖方块都靠它）。
+                val tap = !cancelled && movePad?.isTapGesture() == true
+                val pos = padDownPos.get(id)
+                movePad?.up()
+                padDownPos.remove(id)
+                if (tap && pos != null) injector.tap(pos[0], pos[1])
+            }
             // CANCEL 是「这一手势作废」：既不展开也不吸附，只把临时位移清掉。
             OWNER_BALL -> if (cancelled) clearBallDrag() else settleBall()
             OWNER_WHEEL -> {
@@ -661,6 +678,19 @@ class TouchInjector(private val host: GameHostLayout) {
             inject(x, y, ACTION_PRESS)
             host.postDelayed({ inject(x, y, ACTION_RELEASE) }, CLICK_RELEASE_MS)
         }
+    }
+
+    /**
+     * 补发一次「点一下」：MOVE + PRESS + 33ms 后 RELEASE。
+     *
+     * 和 [pointerDown] 的首击走同一套时序，保证 MC 的 Screen.mouseClicked 收到成对事件。
+     * 不参与 [lookId] 记账：摇杆手指抬起时视角手指可能还按着，两者互不影响。
+     */
+    fun tap(x: Float, y: Float) {
+        if (host.gameView == null) return
+        inject(x, y, ACTION_MOVE)
+        inject(x, y, ACTION_PRESS)
+        host.postDelayed({ inject(x, y, ACTION_RELEASE) }, CLICK_RELEASE_MS)
     }
 
     fun pointerMove(id: Int, x: Float, y: Float) {
