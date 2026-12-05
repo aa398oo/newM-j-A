@@ -204,11 +204,14 @@ object JvmLauncher {
             }
             if (useFclLwjgl) {
                 // 顺序有意义：patch jar 里的 CallbackBridge 要覆盖同名类，
-                // lwjgl.jar 必须提供 org.lwjgl.system.*（否则 NoClassDefFoundError）。
+                // lwjgl.jar 必须提供 org.lwjgl.system.*（否则 NoClassDefFoundError），
+                // merged-modules 提供 glfw/opengl/sdl 的类（core jar 里没有，
+                // 漏了它 MC 一开窗就 NoClassDefFoundError: org/lwjgl/glfw/GLFWErrorCallbackI）。
                 val lwjglDir = File(spec.runtimeRoot, "lwjgl")
                 listOf(
                     "callbackbridge-patch.jar",
                     "lwjgl.jar",
+                    "lwjgl-3.4.1-merged-modules.jar",
                     "lwjgl-openal.jar",
                     "lwjgl-stb.jar",
                     "lwjgl-tinyfd.jar",

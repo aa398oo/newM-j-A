@@ -467,10 +467,19 @@ object MinecraftLauncher {
             jar.isFile && (jar.name.contains("fabric") || jar.path.contains("net/fabricmc") ||
                 jar.name.contains("mixin") || jar.name.contains("asm"))
         }.joinToString(", ") { it.name }
+        // 快照版（如 26.4-pre-2）的 Fabric 官方 profile 里根本没有 intermediary，
+        // 让用户「重新安装」是死路；只有正式版才有映射表。
+        val snapshotHint = if (missing.any { it.second == "intermediary" }) {
+            "\n如果这个版本是 Minecraft 快照（如 26.4-pre-2），Fabric 官方没给它做 " +
+                "intermediary 映射表；换正式版（如 1.20.1）再装 Fabric 即可。"
+        } else {
+            ""
+        }
         return "Fabric classpath 缺 " + missing.joinToString("、") { it.third } +
             "（" + missing.joinToString("、") { it.second } + " 没进 classpath）。\n" +
             "classpath 里的 Fabric 相关 jar：" + fabricJars.ifBlank { "一个都没有" } +
-            "。\n到下载页重新安装「原版 + Fabric」，或检查 files/libraries/net/fabricmc 下的 jar。"
+            "。\n先到下载页重装一次「原版 + Fabric」（可能是下载中断）；" +
+            "仍不行就检查 files/libraries/net/fabricmc 下的 jar。" + snapshotHint
     }
 
     private fun jarHasEntry(jar: File, entry: String): Boolean =
