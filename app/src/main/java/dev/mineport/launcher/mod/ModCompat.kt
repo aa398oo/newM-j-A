@@ -83,6 +83,20 @@ object ModCompat {
         }
     }.getOrNull()
 
+    /**
+     * 扫 `mods/` 找出需要 GL 3.3 的模组，返回文件名（去扩展名）。
+     *
+     * 启动前体检用：首页健康卡能提前提示，但用户照样可能点启动。GL4ES 只有 GL 2.1，
+     * 带着 Sodium 进去就是黑屏 / 进世界崩，所以启动链路在创建 JVM 之前再查一次，
+     * 把「要删哪个」直接列出来。
+     */
+    fun gl33Mods(modsDir: File): List<String> =
+        (modsDir.listFiles() ?: emptyArray())
+            .filter { it.isFile && it.name.endsWith(".jar", ignoreCase = true) }
+            .filter { jar -> readFabricModId(jar)?.let { isGl33Mod(it) } == true }
+            .map { it.nameWithoutExtension }
+            .sorted()
+
     fun needsGl33(slug: String?, title: String?): Boolean {
         val haystack = listOfNotNull(slug, title).joinToString(" ").lowercase()
         return requiresGl33.any { haystack.contains(it) }

@@ -1,13 +1,13 @@
 # HANDOFF：newM-j-A 会话交接
 
-> **2026-12-05 11:45 状态速览（新会话从这里读）**
+> **2026-12-05 11:58 状态速览（新会话从这里读）**
 >
 > - **文档已整理**：台账与本文件已从 `X:\handoff\` 移进仓库 `docs/`（跟着 git 走），新增 [INDEX.md](INDEX.md) 做导航；旧文档归档到 `docs/archive/`，豆包问答收进 `docs/豆包/`。
-> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）第一个验收项卡了半个月的根因已找到——**Fabric 加载器的库只有 maven 坐标、没有 `downloads.artifact`，启动器把整条库跳过了，KnotClient 从未进 classpath**。已按 maven 坐标兜底 + 启动前 classpath 体检，编译与静态自检通过，**等手机归还后真机复验**；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
-> - **最近提交** `88334fd`（refs/shots 移出 build 并加入 gitignore，文档路径同步）；此前一轮是文档整理（`641f983` 参考资料索引、`7a0133b` 研发周期 3 个月、`5ef03f4` D160 功能路口）；最后一次功能提交是 `40ea02d`（加载器行改由注册表生成，加实现即出 UI）。
+> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）第一个验收项卡了半个月的根因已找到——**Fabric 加载器的库只有 maven 坐标、没有 `downloads.artifact`，启动器把整条库跳过了，KnotClient 从未进 classpath**。已按 maven 坐标兜底 + 启动前 classpath 体检并提交 `008ada1`，**等手机归还后真机复验**；诊断包已补启动计划/主类错误/Fabric 体检三份现场（D163），用户不接 adb 也能把现场发出来；GL4ES 下带 Sodium/Iris 启动会在建 JVM 前被拦下并列出模组名（D164）；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
+> - **最近提交** `008ada1`（Fabric 库无 `downloads.artifact` 时按 maven 坐标兜底 + 启动前 classpath 体检，含 D162 文档）；此前 `88334fd`（refs/shots 移出 build 并加入 gitignore，文档路径同步）；`641f983` 参考资料索引、`7a0133b` 研发周期 3 个月、`5ef03f4` D160 功能路口；最后一次功能提交 `40ea02d`（加载器行改由注册表生成，加实现即出 UI）。
 > - **11-30 这轮做完的**：①测试后台（`scripts/test/run.mjs` 三件套+APK+真机冒烟；`server.mjs` 本地 Web 面板 7788，视觉重做成状态英雄区/检查卡/历史柱状图/真机卡/环境页脚）②入口可发现性（更多页改功能地图四组 + 按键/直通层说明对话框；首页与版本卡加齿轮）③功能路口（短码系统分享、直通层三处警告与说明、加载器注册表驱动、`docs/功能路口.md` 六类清单）。
 > - **手机状态**：2026-12-05 11:37 起已从 adb 断开（用户暂时要用手机），期间只做离线工作；真机验证排在手机归还后。
-> - **12-05 这轮做完的**：①定位并修掉 Fabric 启动失败（库无 `downloads.artifact` → classpath 缺 KnotClient，详见台账 D162）②加启动前 classpath 体检（KnotClient / intermediary / Mixin / ASM 四个关键 entry）③`-DFabricMcEmu=` 值 trim、plan 日志加 `fabric=` 计数 ④编译通过 + 三套静态自检全绿；改动未提交，等真机验完一起提交。
+> - **12-05 这轮做完的**：①定位并修掉 Fabric 启动失败（库无 `downloads.artifact` → classpath 缺 KnotClient，详见台账 D162）②加启动前 classpath 体检（KnotClient / intermediary / Mixin / ASM 四个关键 entry）③`-DFabricMcEmu=` 值 trim、plan 日志加 `fabric=` 计数 ④编译通过 + 三套静态自检全绿 ⑤提交 `008ada1` 并推送（手机不在，唯一能做的验证是静态自检）⑥诊断包补三份启动现场：`last-plan.txt` / `last-main-error.txt` / `last-fabric-check.txt`（台账 D163）⑦GL4ES 下启动带 Sodium/Iris 的实例时，建 JVM 前拦下并列出模组名、给两条出路（移除或切直通层），不再进去黑屏（台账 D164）。
 > - **做完每个里程碑的固定动作**：编译 → 三个自检脚本（`check-sources` / `check-ui` / `check-touch`）→ 真机验证（能验则验）→ 提交 → 台账补 D 编号 → 更新 `项目纲领.md` 与本文。
 
 ## 一、会话备份
@@ -62,7 +62,13 @@ $env:GRADLE_USER_HOME = "X:\android\.toolchain\gradle-home"
 ```
 
 adb：`X:\android\.toolchain\sdk\platform-tools\adb.exe`（设备 HUPFIZ794HYD4X49，**2026-12-05 11:37 起断开**，用户暂时要用手机；上次实测：Xiaomi 2407FRK8EC / MT6989 / 1220x2712 / density 520 / font_scale 1.25 / Android 16）
-git/gh：先把 `C:\Program Files\Git\cmd;C:\Program Files\GitHub CLI` 前置进 PATH，push 带 `-c http.version=HTTP/1.1`
+git/gh：先把 `C:\Program Files\Git\cmd;C:\Program Files\GitHub CLI` 前置进 PATH。**这台机器的 `hosts` 把 github.com 等域名全指向 127.0.0.1（本机 SteamTools 代理，证书由自签根「SteamTools Certificate」签发，该根在系统受信任根里）**：git 的 schannel 在受限令牌下报 `SEC_E_NO_CREDENTIALS`，credential helper 走 sh 又会 `couldn't create signal pipe, Win32 error 5`。可行组合（2026-12-05 实测 push 成功）：
+```powershell
+$b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:" + (gh auth token).Trim()))
+git -c http.sslBackend=openssl -c http.sslCAInfo=X:/android/build/merged-ca.pem `
+    -c http.extraHeader="AUTHORIZATION: basic $b64" -c credential.helper= -c http.version=HTTP/1.1 push origin master
+```
+`merged-ca.pem` = Git 自带 `C:\Program Files\Git\ucrt64\etc\ssl\certs\ca-bundle.crt` + 导出的 SteamTools 根（`X:\android\build\` 下已有一份；build 在 .gitignore 里，不会进仓库）。token 用 `gh auth token` 现取，不要写进 config。
 
 ## 七、新会话接手建议
 

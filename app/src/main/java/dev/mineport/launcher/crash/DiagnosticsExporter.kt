@@ -48,11 +48,39 @@ object DiagnosticsExporter {
                     appendLine()
                     appendLine("===== 上次 Java 崩溃 (last-crash.txt) =====")
                     appendLine(CrashRecorder.read(context) ?: "（无记录）")
+                    // 启动计划与主类错误只写在 logcat 里时，没接 adb 的用户拿不到；
+                    // 这两段是「为什么没起来」最直接的证据，必须进诊断包。
+                    appendLine()
+                    appendLine("===== 启动计划 (last-plan.txt) =====")
+                    appendLine(readSection(File(context.filesDir, "last-plan.txt"), 6000, keepTail = false))
+                    appendLine()
+                    appendLine("===== 主类错误 (last-main-error.txt) =====")
+                    appendLine(readSection(File(context.filesDir, "last-main-error.txt"), 6000, keepTail = true))
+                    appendLine()
+                    appendLine("===== Fabric classpath 体检 (last-fabric-check.txt) =====")
+                    appendLine(readSection(File(context.filesDir, "last-fabric-check.txt"), 3000, keepTail = false))
                 }
             )
             Result.success(file)
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    /**
+     * 读一个小文本文件并限长；读不到时返回占位文字，不让整包失败。
+     *
+     * [keepTail] 为 true 时保留文件末尾：异常栈的关键信息（Caused by）在最后。
+     */
+    private fun readSection(file: File, maxChars: Int, keepTail: Boolean): String {
+        if (!file.isFile) return "（无记录）"
+        val text = runCatching { file.readText() }.getOrNull() ?: return "（读取失败）"
+        if (text.length <= maxChars) return text
+        val cut = text.length - maxChars
+        return if (keepTail) {
+            "…（前 " + cut + " 字符已截断）\n" + text.takeLast(maxChars)
+        } else {
+            text.take(maxChars) + "\n…（后 " + cut + " 字符已截断）"
         }
     }
 

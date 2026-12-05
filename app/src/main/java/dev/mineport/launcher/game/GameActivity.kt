@@ -29,6 +29,7 @@ import dev.mineport.launcher.input.ActionType
 import dev.mineport.launcher.input.ActionOverlay
 import dev.mineport.launcher.input.PadMode
 import dev.mineport.launcher.input.PadPrefs
+import dev.mineport.launcher.mod.ModCompat
 import dev.mineport.launcher.jvm.JvmLaunchSpec
 import dev.mineport.launcher.jvm.JvmLauncher
 import dev.mineport.launcher.jvm.JvmStartResult
@@ -501,7 +502,10 @@ class GameActivity : ComponentActivity() {
         // 起 JVM 之前先扫一遍关键 entry，缺什么直接在错误页写清楚。
         if (instance.loader == dev.mineport.launcher.data.Loader.FABRIC) {
             val fabricProblem = withContext(Dispatchers.IO) {
-                MinecraftLauncher.checkFabricClasspath(classPath)
+                MinecraftLauncher.checkFabricClasspath(classPath)?.also { problem ->
+                    // 缺库清单也落盘：没有 adb 的用户靠「导出诊断包」就能把现场发出来。
+                    runCatching { File(filesDir, "last-fabric-check.txt").writeText(problem) }
+                }
             }
             if (fabricProblem != null) {
                 StartupTrace.mark(this, "fabric-classpath-missing")
@@ -509,6 +513,9 @@ class GameActivity : ComponentActivity() {
                 status(why)
                 showBanner(why)
                 return
+            }
+            withContext(Dispatchers.IO) {
+                runCatching { File(filesDir, "last-fabric-check.txt").delete() }
             }
             Log.i(TAG, "Fabric classpath 体检通过：KnotClient / intermediary / sponge-mixin / ASM 都在")
         }
@@ -536,6 +543,24 @@ class GameActivity : ComponentActivity() {
             shaderPlan.outcome == ShaderOutcome.ZINK -> "zink"
             else -> "gl4es"
         }
+        // Sodium / Iris 这一类要 GL 3.3 core，GL4ES 只到 2.1：真进去了就是黑屏，
+        // 用户只会以为「启动器坏了」。启动前扫一遍 mods/，命中就直接停下把名字列出来，
+        // 这是 M2「失败时提示该模组需要 GL 3.3 而不是黑屏」的落地。直通层/ zink 不拦。
+        // 原版不加载 mods/，扫了只会误报，所以只看带加载器的实例。
+        val modded = instance.loader != dev.mineport.launcher.data.Loader.VANILLA
+        if (modded && backend == "gl4es") {
+            val gl33 = withContext(Dispatchers.IO) { ModCompat.gl33Mods(File(gameDir, "mods")) }
+            if (gl33.isNotEmpty()) {
+                StartupTrace.mark(this, "gl33-mod-blocked:" + gl33.size)
+                val text = "检测到需要 OpenGL 3.3 的模组：" + gl33.joinToString("、") +
+                    "\n\n当前渲染后端 " + backend + " 只提供 GL 2.1，带着它启动会黑屏或进世界崩溃。" +
+                    "请先在「版本 → 模组」里移除，或在实例设置里把渲染后端切到直通层（GL 3.3）再试。"
+                status(text.replace("\n", " "))
+                showBanner(text)
+                return
+            }
+        }
+
         // 分辨率：用户手动设了就用他的；否则按档位缩放（SMOOTH 0.75，像素数 -44%）。
         // 取偶数：部分驱动对奇数宽高的 framebuffer 会报 GL_INVALID_VALUE。
         val scale = perf.resolutionScale

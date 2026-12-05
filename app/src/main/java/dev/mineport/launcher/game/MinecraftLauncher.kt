@@ -120,10 +120,60 @@ object MinecraftLauncher {
                     " jvmArgs=" + jvmArgs.size +
                     " opens=" + jvmArgs.filter { it.startsWith("--add-opens") }
             )
+            // 诊断包要能脱离 logcat 看到启动现场：把计划摘要落到 filesDir/last-plan.txt。
+            // 主类错误由 GameActivity 另存 last-main-error.txt，两份一起打进诊断包。
+            runCatching {
+                writePlanSnapshot(rootDir, versionId, mainClass, fullClassPath, missing, jvmArgs, args)
+            }.onFailure {
+                android.util.Log.w("MineportGame", "写 last-plan.txt 失败: " + it.message)
+            }
             Result.success(LaunchPlan(mainClass, fullClassPath, args, nativesDir, jvmArgs))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 把这次启动的计划摘要写到 `filesDir/last-plan.txt`。
+     *
+     * 手机不在开发者手里时，用户点「导出并分享诊断包」就能带出这份现场——
+     * logcat 里的 plan 日志用户拿不到。文件小、每次覆盖写，失败也不影响启动。
+     */
+    private fun writePlanSnapshot(
+        rootDir: File,
+        versionId: String,
+        mainClass: String,
+        classPath: List<File>,
+        missing: List<String>,
+        jvmArgs: List<String>,
+        gameArgs: List<String>
+    ) {
+        val keyJars = classPath.mapNotNull { jar ->
+            val path = jar.absolutePath
+            when {
+                path.contains("intermediary") -> "intermediary " + jar.name
+                path.contains("sponge-mixin") -> "mixin " + jar.name
+                path.contains("ow2/asm") -> "asm " + jar.name
+                path.contains("net/fabricmc") || jar.name.startsWith("fabric-loader") -> "fabric " + jar.name
+                else -> null
+            }
+        }
+        val text = buildString {
+            appendLine("newM-j-A 启动计划（每次启动覆盖）")
+            appendLine("version: " + versionId)
+            appendLine("mainClass: " + mainClass)
+            appendLine("classpath 条目: " + classPath.size)
+            appendLine("关键 jar(" + keyJars.size + "):")
+            keyJars.forEach { appendLine("  - " + it) }
+            appendLine("未找到的库(" + missing.size + "):")
+            missing.take(30).forEach { appendLine("  - " + it) }
+            if (missing.size > 30) appendLine("  … 其余 " + (missing.size - 30) + " 条省略")
+            appendLine("jvmArgs: " + jvmArgs.size + " 项")
+            jvmArgs.filter { it.startsWith("--add-opens") || it == "-p" || it.startsWith("--module-path") }
+                .forEach { appendLine("  " + it) }
+            appendLine("gameArgs: " + gameArgs.size + " 项")
+        }
+        File(rootDir, "last-plan.txt").writeText(text)
     }
 
     /** 从 [versionId] 沿 inheritsFrom 往上读，最多 8 层，防止环。 */
