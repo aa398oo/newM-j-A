@@ -431,6 +431,11 @@ object MinecraftLauncher {
      * MixinBootstrap 在 sponge-mixin，mappings.tiny 在 intermediary，ASM 在 asm。
      * 少任何一个，Knot 都起不来——与其让 JVM 报「找不到主类」，不如提前说清楚。
      *
+     * 除了「有没有」，这里还查 loader 的 **class 版本**：内置运行时是 Java 17
+     * （class 61），而 0.20.x 之后的 Fabric loader 有可能按 Java 21（class 65）编译。
+     * 那种情况下 JVM 会抛 UnsupportedClassVersionError，错误页只会显示一行英文，
+     * 用户不知道是「loader 太新」还是「启动器坏了」。提前读字节码版本号，直接说该换哪个。
+     *
      * @return null 表示通过；否则是给用户看的缺失说明。
      */
     fun checkFabricClasspath(classPath: List<File>): String? {
@@ -443,7 +448,21 @@ object MinecraftLauncher {
         val missing = required.filter { (entry, _, _) ->
             classPath.none { jar -> jar.isFile && jarHasEntry(jar, entry) }
         }
-        if (missing.isEmpty()) return null
+        if (missing.isEmpty()) {
+            val loaderJar = classPath.firstOrNull { jar ->
+                jar.isFile && jarHasEntry(jar, "net/fabricmc/loader/impl/launch/knot/KnotClient.class")
+            }
+            val major = loaderJar?.let {
+                jarClassMajor(it, "net/fabricmc/loader/impl/launch/knot/KnotClient.class")
+            }
+            if (major != null && major > RUNTIME_CLASS_MAJOR) {
+                return "这个 Fabric 加载器需要 Java " + (major - 44) + "（class 版本 " + major +
+                    "），而启动器内置运行时是 Java 17（class " + RUNTIME_CLASS_MAJOR + "）。\n" +
+                    "到下载页重装这个版本，把 Fabric 换成 0.16.x 这类适配 Java 17 的版本；" +
+                    "或者等我们补 Java 21 运行时。"
+            }
+            return null
+        }
         val fabricJars = classPath.filter { jar ->
             jar.isFile && (jar.name.contains("fabric") || jar.path.contains("net/fabricmc") ||
                 jar.name.contains("mixin") || jar.name.contains("asm"))
@@ -456,4 +475,28 @@ object MinecraftLauncher {
 
     private fun jarHasEntry(jar: File, entry: String): Boolean =
         runCatching { java.util.zip.ZipFile(jar).use { it.getEntry(entry) != null } }.getOrDefault(false)
+
+    /**
+     * 读 jar 里某个 .class 的 major version（Java 8=52、17=61、21=65）。
+     *
+     * class 文件头 8 字节：CAFEBABE + minor(2) + major(2)。只读 8 字节，不解压整个类。
+     */
+    private fun jarClassMajor(jar: File, entry: String): Int? = runCatching {
+        java.util.zip.ZipFile(jar).use { zip ->
+            val item = zip.getEntry(entry) ?: return null
+            zip.getInputStream(item).use { input ->
+                val head = ByteArray(8)
+                var read = 0
+                while (read < head.size) {
+                    val n = input.read(head, read, head.size - read)
+                    if (n <= 0) return null
+                    read += n
+                }
+                ((head[6].toInt() and 0xFF) shl 8) or (head[7].toInt() and 0xFF)
+            }
+        }
+    }.getOrNull()
+
+    /** 内置运行时（assets/runtime/release: JAVA_VERSION="17.0.10"）的 class 版本。 */
+    private const val RUNTIME_CLASS_MAJOR = 61
 }

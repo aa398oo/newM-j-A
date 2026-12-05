@@ -1,13 +1,13 @@
 # HANDOFF：newM-j-A 会话交接
 
-> **2026-12-05 11:58 状态速览（新会话从这里读）**
+> **2026-12-05 12:09 状态速览（新会话从这里读）**
 >
 > - **文档已整理**：台账与本文件已从 `X:\handoff\` 移进仓库 `docs/`（跟着 git 走），新增 [INDEX.md](INDEX.md) 做导航；旧文档归档到 `docs/archive/`，豆包问答收进 `docs/豆包/`。
-> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）第一个验收项卡了半个月的根因已找到——**Fabric 加载器的库只有 maven 坐标、没有 `downloads.artifact`，启动器把整条库跳过了，KnotClient 从未进 classpath**。已按 maven 坐标兜底 + 启动前 classpath 体检并提交 `008ada1`，**等手机归还后真机复验**；诊断包已补启动计划/主类错误/Fabric 体检三份现场（D163），用户不接 adb 也能把现场发出来；GL4ES 下带 Sodium/Iris 启动会在建 JVM 前被拦下并列出模组名（D164）；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
+> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）第一个验收项卡了半个月的根因已找到——**Fabric 加载器的库只有 maven 坐标、没有 `downloads.artifact`，启动器把整条库跳过了，KnotClient 从未进 classpath**。已按 maven 坐标兜底 + 启动前 classpath 体检并提交 `008ada1`，**等手机归还后真机复验**；诊断包已补启动计划/主类错误/Fabric 体检三份现场（D163），用户不接 adb 也能把现场发出来；GL4ES 下带 Sodium/Iris 启动会在建 JVM 前被拦下并列出模组名（D164）；Fabric 体检还会读 loader 的 class 版本，需要 Java 21 时直接提示换 0.16.x（D165）；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
 > - **最近提交** `008ada1`（Fabric 库无 `downloads.artifact` 时按 maven 坐标兜底 + 启动前 classpath 体检，含 D162 文档）；此前 `88334fd`（refs/shots 移出 build 并加入 gitignore，文档路径同步）；`641f983` 参考资料索引、`7a0133b` 研发周期 3 个月、`5ef03f4` D160 功能路口；最后一次功能提交 `40ea02d`（加载器行改由注册表生成，加实现即出 UI）。
 > - **11-30 这轮做完的**：①测试后台（`scripts/test/run.mjs` 三件套+APK+真机冒烟；`server.mjs` 本地 Web 面板 7788，视觉重做成状态英雄区/检查卡/历史柱状图/真机卡/环境页脚）②入口可发现性（更多页改功能地图四组 + 按键/直通层说明对话框；首页与版本卡加齿轮）③功能路口（短码系统分享、直通层三处警告与说明、加载器注册表驱动、`docs/功能路口.md` 六类清单）。
 > - **手机状态**：2026-12-05 11:37 起已从 adb 断开（用户暂时要用手机），期间只做离线工作；真机验证排在手机归还后。
-> - **12-05 这轮做完的**：①定位并修掉 Fabric 启动失败（库无 `downloads.artifact` → classpath 缺 KnotClient，详见台账 D162）②加启动前 classpath 体检（KnotClient / intermediary / Mixin / ASM 四个关键 entry）③`-DFabricMcEmu=` 值 trim、plan 日志加 `fabric=` 计数 ④编译通过 + 三套静态自检全绿 ⑤提交 `008ada1` 并推送（手机不在，唯一能做的验证是静态自检）⑥诊断包补三份启动现场：`last-plan.txt` / `last-main-error.txt` / `last-fabric-check.txt`（台账 D163）⑦GL4ES 下启动带 Sodium/Iris 的实例时，建 JVM 前拦下并列出模组名、给两条出路（移除或切直通层），不再进去黑屏（台账 D164）。
+> - **12-05 这轮做完的**：①定位并修掉 Fabric 启动失败（库无 `downloads.artifact` → classpath 缺 KnotClient，详见台账 D162）②加启动前 classpath 体检（KnotClient / intermediary / Mixin / ASM 四个关键 entry）③`-DFabricMcEmu=` 值 trim、plan 日志加 `fabric=` 计数 ④编译通过 + 三套静态自检全绿 ⑤提交 `008ada1` 并推送（手机不在，唯一能做的验证是静态自检）⑥诊断包补三份启动现场：`last-plan.txt` / `last-main-error.txt` / `last-fabric-check.txt`（台账 D163）⑦GL4ES 下启动带 Sodium/Iris 的实例时，建 JVM 前拦下并列出模组名、给两条出路（移除或切直通层），不再进去黑屏（台账 D164）⑧Fabric 体检加 class 版本检查：`KnotClient.class` 的 major > 61 就提示「loader 需要 Java N，请换 0.16.x」，不再让 JVM 抛 `UnsupportedClassVersionError`；顺带核对 M4 的「最后游玩时间」「首次启动引导」其实早已实现，纲领文档已同步（台账 D165）。
 > - **做完每个里程碑的固定动作**：编译 → 三个自检脚本（`check-sources` / `check-ui` / `check-touch`）→ 真机验证（能验则验）→ 提交 → 台账补 D 编号 → 更新 `项目纲领.md` 与本文。
 
 ## 一、会话备份
