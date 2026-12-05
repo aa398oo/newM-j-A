@@ -21,6 +21,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.mineport.launcher.MineportApplication
+import dev.mineport.launcher.crash.DiagnosticsExporter
 import dev.mineport.launcher.data.GameInstance
 import dev.mineport.launcher.data.RenderBackend
 import dev.mineport.launcher.input.ActionPad
@@ -85,6 +86,9 @@ class GameActivity : ComponentActivity() {
 
     private var errorBanner: TextView? = null
 
+    /** 失败横幅的容器：文字 + 「导出诊断包」按钮。 */
+    private var errorPanel: android.widget.LinearLayout? = null
+
     /** 启动阶段的提示层：解包 180MB 运行时 + 建 JVM 要几十秒，这段没有任何字会像卡死。 */
     private var splash: TextView? = null
 
@@ -143,23 +147,53 @@ class GameActivity : ComponentActivity() {
     private fun showBanner(text: String) {
         runOnUiThread {
             hideSplash()
-            val tv = errorBanner ?: TextView(this).apply {
-                setTextColor(0xFFFFFFFF.toInt())
-                textSize = 15f
-                setPadding(56, 36, 56, 36)
-                setBackgroundColor(0xE6000000.toInt())
+            val panel = errorPanel ?: android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setTextIsSelectable(true)
+                setBackgroundColor(0xE6000000.toInt())
+                setPadding(56, 36, 56, 20)
             }.also { view ->
                 val lp = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT
                 ).apply { gravity = android.view.Gravity.CENTER }
                 root.addView(view, lp)
-                errorBanner = view
+                errorPanel = view
+            }
+            val tv = errorBanner ?: TextView(this).apply {
+                setTextColor(0xFFFFFFFF.toInt())
+                textSize = 15f
+                gravity = android.view.Gravity.CENTER
+                setTextIsSelectable(true)
+                panel.addView(this)
+                errorBanner = this
+            }
+            // 失败时最需要的是「把现场发出去」。设置页那条路要先退回去，进不去游戏的用户
+            // 根本走不到；这里直接给按钮，导出 + 系统分享，一步到位。
+            if (panel.childCount == 1) {
+                panel.addView(android.widget.Button(this).apply {
+                    // 显式 this：外层 showBanner(text) 的参数同名，隐式 receiver 会先被参数挡住。
+                    this.text = "导出诊断包"
+                    setOnClickListener {
+                        scope.launch {
+                            DiagnosticsExporter.export(this@GameActivity)
+                                .onSuccess { file ->
+                                    DiagnosticsExporter.share(this@GameActivity, file)
+                                    Toast.makeText(this@GameActivity, "已生成：" + file.name, Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure { error ->
+                                    Toast.makeText(
+                                        this@GameActivity,
+                                        "导出失败：" + (error.message ?: error),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                        }
+                    }
+                })
             }
             tv.text = text
-            tv.visibility = android.view.View.VISIBLE
+            panel.visibility = android.view.View.VISIBLE
         }
     }
 
