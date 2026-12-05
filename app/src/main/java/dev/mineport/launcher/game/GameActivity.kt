@@ -496,6 +496,23 @@ class GameActivity : ComponentActivity() {
                 File(runtimeRoot, "FCLCore.jar")
             ).firstOrNull { it.isFile }?.let { add(it) }
         }
+
+        // Fabric 的 classpath 缺库时 JVM 只会报「找不到主类 KnotClient」，黑屏而且没线索。
+        // 起 JVM 之前先扫一遍关键 entry，缺什么直接在错误页写清楚。
+        if (instance.loader == dev.mineport.launcher.data.Loader.FABRIC) {
+            val fabricProblem = withContext(Dispatchers.IO) {
+                MinecraftLauncher.checkFabricClasspath(classPath)
+            }
+            if (fabricProblem != null) {
+                StartupTrace.mark(this, "fabric-classpath-missing")
+                val why = hintsFor(fabricProblem)
+                status(why)
+                showBanner(why)
+                return
+            }
+            Log.i(TAG, "Fabric classpath 体检通过：KnotClient / intermediary / sponge-mixin / ASM 都在")
+        }
+
         val shaderPlan = ShaderPolicy.plan(profile, instance.wantShaders)
 
         // 性能档位：user 在实例设置里选过就照它，否则按设备画像推。

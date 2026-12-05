@@ -1,12 +1,13 @@
 # HANDOFF：newM-j-A 会话交接
 
-> **2026-11-30 22:30 状态速览（新会话从这里读）**
+> **2026-12-05 11:45 状态速览（新会话从这里读）**
 >
 > - **文档已整理**：台账与本文件已从 `X:\handoff\` 移进仓库 `docs/`（跟着 git 走），新增 [INDEX.md](INDEX.md) 做导航；旧文档归档到 `docs/archive/`，豆包问答收进 `docs/豆包/`。
-> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）卡在第一个验收项——**Fabric 实例从未在真机上验证过启动**；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
-> - **最近提交** `40ea02d`（加载器行改由注册表生成，加实现即出 UI）；此前 `3192de3`（功能路口：短码系统分享 / 直通层警告与说明 / 更多页实验组 + `docs/功能路口.md`）、`0ae57a2`（测试后台视觉与交互重做）、`0672e66`/`43a99b6`（测试后台 CLI + Web）、`4e35340`（直通层 shader 150→320 es）、`ed8f84d`（对 LWJGL 谎报 3.3）、`7fb947a`（GL 入口 59→180）、`3d907a6`（直通层定为渲染主线，D153）。
+> - **当前阶段**：M1 能玩原版 ✅；M2（Fabric + 模组）第一个验收项卡了半个月的根因已找到——**Fabric 加载器的库只有 maven 坐标、没有 `downloads.artifact`，启动器把整条库跳过了，KnotClient 从未进 classpath**。已按 maven 坐标兜底 + 启动前 classpath 体检，编译与静态自检通过，**等手机归还后真机复验**；M3 未开始（FPS overlay 已做，基线没测）；M4 大部分完成；M5 Forge 后置到 beta 前。
+> - **最近提交** `88334fd`（refs/shots 移出 build 并加入 gitignore，文档路径同步）；此前一轮是文档整理（`641f983` 参考资料索引、`7a0133b` 研发周期 3 个月、`5ef03f4` D160 功能路口）；最后一次功能提交是 `40ea02d`（加载器行改由注册表生成，加实现即出 UI）。
 > - **11-30 这轮做完的**：①测试后台（`scripts/test/run.mjs` 三件套+APK+真机冒烟；`server.mjs` 本地 Web 面板 7788，视觉重做成状态英雄区/检查卡/历史柱状图/真机卡/环境页脚）②入口可发现性（更多页改功能地图四组 + 按键/直通层说明对话框；首页与版本卡加齿轮）③功能路口（短码系统分享、直通层三处警告与说明、加载器注册表驱动、`docs/功能路口.md` 六类清单）。
-> - **手机在下周前不在**，期间只做离线工作。
+> - **手机状态**：2026-12-05 11:37 起已从 adb 断开（用户暂时要用手机），期间只做离线工作；真机验证排在手机归还后。
+> - **12-05 这轮做完的**：①定位并修掉 Fabric 启动失败（库无 `downloads.artifact` → classpath 缺 KnotClient，详见台账 D162）②加启动前 classpath 体检（KnotClient / intermediary / Mixin / ASM 四个关键 entry）③`-DFabricMcEmu=` 值 trim、plan 日志加 `fabric=` 计数 ④编译通过 + 三套静态自检全绿；改动未提交，等真机验完一起提交。
 > - **做完每个里程碑的固定动作**：编译 → 三个自检脚本（`check-sources` / `check-ui` / `check-touch`）→ 真机验证（能验则验）→ 提交 → 台账补 D 编号 → 更新 `项目纲领.md` 与本文。
 
 ## 一、会话备份
@@ -60,7 +61,7 @@ $env:GRADLE_USER_HOME = "X:\android\.toolchain\gradle-home"
 & "X:\android\.toolchain\gradle-extract\gradle-8.9\bin\gradle.bat" -p X:\android compileDebugKotlin --console=plain
 ```
 
-adb：`X:\android\.toolchain\sdk\platform-tools\adb.exe`（设备 HUPFIZ794HYD4X49，**已在线可测**：Xiaomi 2407FRK8EC / MT6989 / 1220x2712 / density 520 / font_scale 1.25 / Android 16）
+adb：`X:\android\.toolchain\sdk\platform-tools\adb.exe`（设备 HUPFIZ794HYD4X49，**2026-12-05 11:37 起断开**，用户暂时要用手机；上次实测：Xiaomi 2407FRK8EC / MT6989 / 1220x2712 / density 520 / font_scale 1.25 / Android 16）
 git/gh：先把 `C:\Program Files\Git\cmd;C:\Program Files\GitHub CLI` 前置进 PATH，push 带 `-c http.version=HTTP/1.1`
 
 ## 七、新会话接手建议

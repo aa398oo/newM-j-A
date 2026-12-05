@@ -81,8 +81,16 @@ object MinecraftLauncher {
             jar?.let { classPath += it }
             for (library in libraries) {
                 if (!Rules.allows(library.rules)) continue
-                val artifact = library.downloads.artifact ?: continue
-                val path = artifact.path.takeIf { it.isNotBlank() } ?: mavenPath(library.name) ?: continue
+                // Fabric/Quilt 的 profile 只给 maven 坐标 + 仓库 url，没有 downloads.artifact。
+                // 这里以前是 `artifact ?: continue`，于是 fabric-loader.jar 从来没进过 classpath，
+                // 启动报「找不到主类 net.fabricmc.loader.impl.launch.knot.KnotClient」。
+                // 没有 artifact 时按坐标推路径；带 classifier 的坐标（lwjgl natives 等）
+                // 不是 classpath 条目，跳过。
+                val artifact = library.downloads.artifact
+                if (artifact == null && library.name.split(':').size > 3) continue
+                val path = artifact?.path?.takeIf { it.isNotBlank() }
+                    ?: mavenPath(library.name)?.takeIf { it.isNotBlank() }
+                    ?: continue
                 val libJar = File(librariesDir, path)
                 if (libJar.isFile) classPath += libJar else missing += path
             }
@@ -107,6 +115,8 @@ object MinecraftLauncher {
                 "plan: lwjgl=" + fullClassPath.filter { it.path.contains("lwjgl") }.joinToString(",") { it.name } +
                     " | asm=" + fullClassPath.filter { it.path.contains("ow2/asm") }.joinToString(",") { it.name } +
                     " | mainClass=" + mainClass + " jars=" + fullClassPath.size +
+                    " fabric=" + fullClassPath.count { it.path.contains("net/fabricmc") || it.name.contains("fabric-loader") } +
+                    " missing=" + missing.size + (if (missing.isEmpty()) "" else ":" + missing.take(6).joinToString(",")) +
                     " jvmArgs=" + jvmArgs.size +
                     " opens=" + jvmArgs.filter { it.startsWith("--add-opens") }
             )
@@ -256,6 +266,13 @@ object MinecraftLauncher {
         val substituted = raw
             .map { line -> replacements.fold(line) { acc, (key, value) -> acc.replace(key, value) } }
             .filterNot { it.contains("\${") }
+            // Fabric 的 profile 里这条属性值带前后空格（"-DFabricMcEmu= net.minecraft.client.main.Main "），
+            // 原样传给 JVM 会让 loader 拿到带空格的类名。值 trim 掉空格，别的参数不动。
+            .map { arg ->
+                if (arg.startsWith("-DFabricMcEmu=")) {
+                    "-DFabricMcEmu=" + arg.substringAfter('=').trim()
+                } else arg
+            }
 
         // 关键：JNI 里的 HotSpot 只认等号形式（--add-opens=java.base/java.lang.invoke=目标），
         // 而版本 json 用的是 launcher 的空格分隔写法。粘成单个 token，否则
@@ -352,4 +369,41 @@ object MinecraftLauncher {
             }
         }
     }
+
+    /**
+     * Fabric 启动前的 classpath 体检。
+     *
+     * 2026-12-05 真机事故：合并 profile 的库条目没有 downloads.artifact，旧代码
+     * `artifact ?: continue` 把 fabric-loader.jar 整个跳过，JVM 报「找不到主类
+     * KnotClient」后黑屏。这里在起 JVM 之前检查四个关键 entry，缺哪个直接说。
+     *
+     * Fabric 的库分布在 classpath 的不同 jar 里：KnotClient 在 fabric-loader，
+     * MixinBootstrap 在 sponge-mixin，mappings.tiny 在 intermediary，ASM 在 asm。
+     * 少任何一个，Knot 都起不来——与其让 JVM 报「找不到主类」，不如提前说清楚。
+     *
+     * @return null 表示通过；否则是给用户看的缺失说明。
+     */
+    fun checkFabricClasspath(classPath: List<File>): String? {
+        val required = listOf(
+            Triple("net/fabricmc/loader/impl/launch/knot/KnotClient.class", "fabric-loader", "KnotClient"),
+            Triple("mappings/mappings.tiny", "intermediary", "intermediary 映射表"),
+            Triple("org/spongepowered/asm/launch/MixinBootstrap.class", "sponge-mixin", "MixinBootstrap"),
+            Triple("org/objectweb/asm/ClassReader.class", "asm", "ASM")
+        )
+        val missing = required.filter { (entry, _, _) ->
+            classPath.none { jar -> jar.isFile && jarHasEntry(jar, entry) }
+        }
+        if (missing.isEmpty()) return null
+        val fabricJars = classPath.filter { jar ->
+            jar.isFile && (jar.name.contains("fabric") || jar.path.contains("net/fabricmc") ||
+                jar.name.contains("mixin") || jar.name.contains("asm"))
+        }.joinToString(", ") { it.name }
+        return "Fabric classpath 缺 " + missing.joinToString("、") { it.third } +
+            "（" + missing.joinToString("、") { it.second } + " 没进 classpath）。\n" +
+            "classpath 里的 Fabric 相关 jar：" + fabricJars.ifBlank { "一个都没有" } +
+            "。\n到下载页重新安装「原版 + Fabric」，或检查 files/libraries/net/fabricmc 下的 jar。"
+    }
+
+    private fun jarHasEntry(jar: File, entry: String): Boolean =
+        runCatching { java.util.zip.ZipFile(jar).use { it.getEntry(entry) != null } }.getOrDefault(false)
 }
