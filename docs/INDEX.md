@@ -39,6 +39,7 @@
 | [设计/UX-22-动画系统.md](设计/UX-22-动画系统.md) | 命令方块/图标动画规格（T1–T6） |
 | [设计/BRAND.md](设计/BRAND.md) · [设计/DESIGN-STYLE.md](设计/DESIGN-STYLE.md) | 品牌与视觉规范 |
 | [../teaser/](../teaser/) | 安卓版「超 · 先行预告」：`teaser.mp4` 成片（18s/1080p）+ `render_teaser.py` 渲染脚本 + `make_audio.py` 音轨脚本 |
+| [../teaser/](../teaser/) | 「超 · 先行预告 II」：`teaser2.mp4` 成片（24s/1080p，简洁/流畅/兼容/个性四主题，无实机画面）+ `render_teaser2.py` + `make_audio2.py` |
 | [AI-COLLAB.md](AI-COLLAB.md) | 与外部 AI（豆包）协作的提问模板 |
 | [豆包/](豆包/) | 历次豆包问答存档（8 份） |
 

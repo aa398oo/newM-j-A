@@ -133,7 +133,7 @@ must('下载页搜索框不用浮动 label', downloads, /placeholder = \{ Text\(
 // —— 下载页：附属内容（模组 / 光影 / 材质 / 地图）——
 must('下载页五个分类', downloads, /VERSION\("版本"[\s\S]{0,260}?MAP\("地图"/,
   '分类应含 版本 / 模组 / 光影 / 材质 / 地图');
-must('下载页按分类切内容', downloads, /ContentTab\(kind = kind, instance = target/,
+must('下载页按分类切内容', downloads, /ContentTab\(\s*kind = kind,\s*instance = target/,
   '非版本分类交给 ContentTab(kind, instance)');
 must('下载页目标版本可选', downloads, /DropdownMenu\(expanded = menuOpen/,
   '内容要装进某个已装版本，必须有目标版本选择器');

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -32,6 +33,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,10 +43,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +78,9 @@ import kotlinx.coroutines.launch
 /** 每页条数：与 Modrinth 默认 limit 一致，太大会拖慢首屏。 */
 private const val PAGE_SIZE = 20
 
+/** 头部完全收起的滚动距离（px）：手指上滑这么多，顶部大字与分类行就收完。 */
+private const val HEADER_COLLAPSE_PX = 520f
+
 /**
  * 下载页的「附属内容」分栏：模组 / 光影 / 材质 / 地图。
  *
@@ -84,7 +95,9 @@ private const val PAGE_SIZE = 20
 fun ContentTab(
     kind: ProjectType,
     instance: GameInstance?,
-    onOpenInstances: () -> Unit
+    onOpenInstances: () -> Unit,
+    collapse: Float = 0f,
+    onCollapse: (Float) -> Unit = {}
 ) {
     if (instance == null) {
         Column(
@@ -247,11 +260,37 @@ fun ContentTab(
             append(installedHere)
         }
     }
+    // 滚动进度上报给外层：下载页顶部那颗「下载」大字与分类行跟着收起（0=展开，1=收完）。
+    // 不能用 firstVisibleItemScrollOffset 换算：列表从「加载中」换成结果时 Compose 会
+    // 自己给一个非零 offset（真机量到 119px），头部还没滑就被收掉了。改成按实际滚动量累积。
+    val listState = rememberLazyListState()
+    val collapseNow = rememberUpdatedState(collapse)
+    val headerScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val dy = consumed.y + available.y
+                if (dy != 0f) {
+                    onCollapse((collapseNow.value - dy / HEADER_COLLAPSE_PX).coerceIn(0f, 1f))
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    // 滑回顶部就完全展开，避免回弹/换数据后头部停在半收状态。
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }.collect { if (!it) onCollapse(0f) }
+    }
+
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)
+        state = listState,
+        modifier = Modifier.fillMaxSize().nestedScroll(headerScroll),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 20.dp)
     ) {
         item(key = "__search__") {
             Column {
@@ -263,7 +302,15 @@ fun ContentTab(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = MaterialTheme.shapes.medium
+                    shape = MaterialTheme.shapes.medium,
+                    // 不给颜色时未聚焦态的占位文字与边框几乎和背景同色（真机上整条搜索框像空的）。
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 2.dp),
@@ -467,20 +514,20 @@ private fun ContentRow(
         interactionSource = pressSource
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (cover != null) {
                 RemoteImage(
                     url = cover,
-                    modifier = Modifier.size(width = 116.dp, height = 66.dp).clip(RoundedCornerShape(10.dp)),
+                    modifier = Modifier.size(width = 124.dp, height = 70.dp).clip(RoundedCornerShape(11.dp)),
                     widthHint = 420,
                     contentScale = ContentScale.Crop
                 )
             } else {
-                RemoteIcon(url = hit.icon_url, size = 54.dp, corner = 14.dp)
+                RemoteIcon(url = hit.icon_url, size = 58.dp, corner = 15.dp)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -505,6 +552,7 @@ private fun ContentRow(
                     }
                 }
                 if (hit.author.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         "by " + hit.author,
                         style = MaterialTheme.typography.labelSmall,
@@ -513,6 +561,7 @@ private fun ContentRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.height(3.dp))
                 Text(
                     hit.description.ifBlank { "（无简介）" },
                     style = MaterialTheme.typography.bodySmall,
@@ -520,7 +569,7 @@ private fun ContentRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MetaText("↓ " + ModrinthFormat.downloads(hit.downloads))
                     MetaDot()
@@ -534,7 +583,10 @@ private fun ContentRow(
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     if (installed) "重装" else "安装",
                     style = MaterialTheme.typography.labelLarge,
@@ -542,7 +594,7 @@ private fun ContentRow(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .clickable(onClick = onInstall)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
                 if (installed && onUninstall != null) {
                     Text(
@@ -552,7 +604,7 @@ private fun ContentRow(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .clickable(onClick = onUninstall)
-                            .padding(horizontal = 10.dp, vertical = 2.dp)
+                            .padding(horizontal = 12.dp, vertical = 3.dp)
                     )
                 }
             }

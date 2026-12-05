@@ -40,5 +40,11 @@ shots/
 
 # 预告片逐帧与校对图（体积大，脚本可重新生成）
 teaser/frames/
+teaser/frames2/
 teaser/stills/
+teaser/stills2/
 teaser/_sheet_check.py
+teaser/_sheet2.py
+teaser/_vf.py
+# 音轨是脚本产物（numpy 合成，秒级重生成），4.6MB 不进仓库；成片 mp4 入库
+teaser/teaser2.wav

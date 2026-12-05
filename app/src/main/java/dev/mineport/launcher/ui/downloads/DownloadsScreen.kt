@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,13 +47,23 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +93,9 @@ enum class DownloadTab(val label: String, val type: ProjectType?) {
     RESOURCE_PACK("材质", ProjectType.RESOURCE_PACK),
     MAP("地图", ProjectType.MAP)
 }
+
+/** 头部完全收起的滚动距离（px）：手指上滑这么多，顶部大字与分类行就收完。 */
+private const val HEADER_COLLAPSE_PX = 520f
 
 /**
  * 下载页：版本清单 + 模组 / 光影 / 材质 / 地图。
@@ -139,6 +153,9 @@ fun DownloadsScreen(
             " 个版本 · " + (if (it.fromCache) "离线缓存" else "在线")
     }
 
+    // 顶部「下载」标题与分类行跟着列表收起：横屏纵向空间本来就紧，滚动时把这 64dp 还给列表。
+    val headerCollapse = remember { mutableFloatStateOf(0f) }
+
     // 安装页独占整个内容区（rail 之外）：它有自己的返回，不该再被「下载 + 分类」顶栏挤高度。
     // 进出给一层横向推入：一直「啪」地换整页，点版本和点返回都像闪屏。
     val pending = installFor
@@ -169,7 +186,9 @@ fun DownloadsScreen(
         DownloadContent(
             container = container,
             tab = tab,
-            onTab = { tab = it },
+            // 换分类就是另一份列表，列表回到顶部，头部也得跟着展开：否则在上一类滑到底再
+            // 切过来，分类 chips 一直是收起的，看不见也点不到。
+            onTab = { next -> if (next != tab) headerCollapse.floatValue = 0f; tab = next },
             manifestState = manifestState,
             manifestSummary = manifestSummary,
             onReload = { manifestReload++ },
@@ -177,11 +196,17 @@ fun DownloadsScreen(
             target = target,
             menuOpen = menuOpen,
             onMenuOpen = { menuOpen = it },
-            onPickTarget = { picked -> targetId = picked; menuOpen = false },
+            onPickTarget = { picked ->
+                if (picked != targetId) headerCollapse.floatValue = 0f
+                targetId = picked
+                menuOpen = false
+            },
             installedVersionIds = installedVersionIds,
             installFor = installFor,
             onInstallFor = { installFor = it },
-            onOpenInstances = onOpenInstances
+            onOpenInstances = onOpenInstances,
+            collapse = headerCollapse.floatValue,
+            onCollapse = { headerCollapse.floatValue = it }
         )
     }
 }
@@ -202,8 +227,11 @@ private fun DownloadContent(
     installedVersionIds: Set<String>,
     installFor: VersionEntry?,
     onInstallFor: (VersionEntry) -> Unit,
-    onOpenInstances: () -> Unit
+    onOpenInstances: () -> Unit,
+    collapse: Float,
+    onCollapse: (Float) -> Unit
 ) {
+    // 分类页与版本页共用同一个折叠量：切 tab 时头部不会闪一下再收。
     Column(modifier = Modifier.fillMaxSize()) {
         DownloadTopBar(
             tab = tab,
@@ -215,6 +243,7 @@ private fun DownloadContent(
             onMenuOpen = onMenuOpen,
             onTab = onTab,
             onPickTarget = onPickTarget,
+            collapse = collapse
         )
 
         Box(modifier = Modifier.weight(1f)) {
@@ -235,12 +264,20 @@ private fun DownloadContent(
                         state = manifestState,
                         installed = installedVersionIds,
                         onReload = onReload,
-                        onSelect = onInstallFor
+                        onSelect = onInstallFor,
+                        collapse = collapse,
+                        onCollapse = onCollapse
                     )
                 } else {
                     // key(kind)：切分类时整棵子树重建，滚动位置/关键词/结果都不串台。
                     key(kind, target?.id) {
-                        ContentTab(kind = kind, instance = target, onOpenInstances = onOpenInstances)
+                        ContentTab(
+                            kind = kind,
+                            instance = target,
+                            onOpenInstances = onOpenInstances,
+                            collapse = collapse,
+                            onCollapse = onCollapse
+                        )
                     }
                 }
             }
@@ -258,11 +295,29 @@ private fun DownloadTopBar(
     menuOpen: Boolean,
     onMenuOpen: (Boolean) -> Unit,
     onTab: (DownloadTab) -> Unit,
-    onPickTarget: (String) -> Unit
+    onPickTarget: (String) -> Unit,
+    collapse: Float
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    // 展开时量一次真实高度，收起时按比例压掉：只淡出不改高度的话，列表上方的空白会一直留着。
+    var fullHeightPx by remember { mutableIntStateOf(0) }
+    val shown = (1f - collapse).coerceIn(0f, 1f)
     Column(
-        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 4.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            // 只在第一次量到的高度当基准：压缩过程中再量会把基准越量越小，最后连标题行都裁掉。
+            .onSizeChanged { if (fullHeightPx == 0 && it.height > 0) fullHeightPx = it.height }
+            .then(
+                if (fullHeightPx > 0) {
+                    Modifier.height(with(density) { (fullHeightPx * shown).toDp() })
+                } else {
+                    Modifier
+                }
+            )
+            .clipToBounds()
+            .graphicsLayer { alpha = shown }
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -318,9 +373,9 @@ private fun DownloadTopBar(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DownloadTab.entries.forEach { candidate ->
                 TabChip(
                     label = candidate.label,
@@ -387,7 +442,9 @@ private fun VersionTab(
     state: ManifestUiState,
     installed: Set<String>,
     onReload: () -> Unit,
-    onSelect: (VersionEntry) -> Unit
+    onSelect: (VersionEntry) -> Unit,
+    collapse: Float = 0f,
+    onCollapse: (Float) -> Unit = {}
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         // 三态之间交叉淡入：清单加载完直接「啪」地换成列表太生硬。
@@ -406,7 +463,9 @@ private fun VersionTab(
                 is ManifestUiState.Ready -> VersionList(
                     state = snapshot,
                     installed = installed,
-                    onSelect = onSelect
+                    onSelect = onSelect,
+                    collapse = collapse,
+                    onCollapse = onCollapse
                 )
             }
         }
@@ -448,7 +507,9 @@ private fun ErrorBlock(message: String, onRetry: () -> Unit) {
 private fun VersionList(
     state: ManifestUiState.Ready,
     installed: Set<String>,
-    onSelect: (VersionEntry) -> Unit
+    onSelect: (VersionEntry) -> Unit,
+    collapse: Float = 0f,
+    onCollapse: (Float) -> Unit = {}
 ) {
     val manifest = state.manifest
     var query by remember { mutableStateOf("") }
@@ -465,6 +526,28 @@ private fun VersionList(
     }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
+    // 除了搜索框淡出，还要把进度上报给外层收起「下载」标题（同一个滚动，两个用途）。
+    // 按实际滚动量累积，不用 firstVisibleItemScrollOffset：清单从缓存换成网络结果时
+    // Compose 会给一个非零 offset，头部还没滑就被收掉。
+    val collapseNow = rememberUpdatedState(collapse)
+    val headerScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val dy = consumed.y + available.y
+                if (dy != 0f) {
+                    onCollapse((collapseNow.value - dy / HEADER_COLLAPSE_PX).coerceIn(0f, 1f))
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }.collect { if (!it) onCollapse(0f) }
+    }
     // 头部只剩搜索框（约 64dp）；滚过这段距离就完全淡出。
     val headerFadePx = with(density) { 64.dp.toPx() }
     val headerLiftPx = with(density) { 18.dp.toPx() }
@@ -478,9 +561,9 @@ private fun VersionList(
     // 整页是一个 LazyColumn：搜索框是第 0 项，跟着滚；滚动时按距离淡出并轻微上移。
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 12.dp)
+        modifier = Modifier.fillMaxSize().nestedScroll(headerScroll),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp)
     ) {
         item(key = "__header__") {
             Column(
@@ -497,7 +580,14 @@ private fun VersionList(
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium,
-                    shape = MaterialTheme.shapes.medium
+                    shape = MaterialTheme.shapes.medium,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unfocusedLeadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 )
             }
         }
@@ -522,16 +612,16 @@ private fun VersionList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // 版本号前面的方块图标：正式版是草方块，快照是石头（见 VersionGlyph）。
                     VersionGlyph(
-                        size = 30.dp,
+                        size = 32.dp,
                         snapshot = version.type != "release",
                         modifier = Modifier.padding(end = 2.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -554,6 +644,7 @@ private fun VersionList(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(2.dp))
                         Text(
                             typeLabel(version.type) + " · " + releaseDate(version.releaseTime),
                             style = MaterialTheme.typography.bodySmall,
