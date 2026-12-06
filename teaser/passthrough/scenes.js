@@ -206,8 +206,7 @@
   tl.fromTo('#f-sheen', { x: -160 }, { x: 320, duration: 1.3, ease: 'power2.inOut' }, T.F + 0.7);
   tl.fromTo('#f-name', { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, T.F + 0.45);
   tl.fromTo('#f-tag', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, T.F + 0.65);
-  tl.fromTo('#f-link', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, T.F + 0.85);
-  tl.fromTo('#f-note', { opacity: 0 }, { opacity: 1, duration: 0.7 }, T.F + 1.05);
+  tl.fromTo('#f-note', { opacity: 0 }, { opacity: 1, duration: 0.7 }, T.F + 0.85);
 
   window.__timelines['main'] = tl;
   tl.seek(0);

@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<title>Mineport · 启动器交互演示</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="stage" data-composition-id="main" data-start="0" data-duration="40" data-width="1920" data-height="1080">
+<section class="clip" id="sc-main" data-start="0" data-duration="40" data-track-index="1">
+
+  <div class="bg-glow" id="bg-glow"></div>
+  <div class="bg-grid" id="bg-grid"></div>
+  <div class="bg-vignette"></div>
+
+  <!-- 设备 -->
+  <div class="device" id="device">
+    <div class="screen" id="screen">
+
+      <!-- 桌面 -->
+      <div class="layer desk" id="desk">
+        <div class="desk-wall"></div>
+        <div class="desk-clock"><b id="desk-time">16:15</b><span>12月5日 · 周五</span></div>
+        <div class="desk-apps">
+          <div class="app" id="app-mineport">
+            <div class="app-icon"><span>M</span></div>
+            <div class="app-name">Mineport</div>
+          </div>
+          <div class="app ghost"><div class="app-icon g1"></div><div class="app-name">图库</div></div>
+          <div class="app ghost"><div class="app-icon g2"></div><div class="app-name">浏览器</div></div>
+          <div class="app ghost"><div class="app-icon g3"></div><div class="app-name">设置</div></div>
+        </div>
+        <div class="desk-dock"><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <!-- 启动器 -->
+      <div class="layer launcher" id="launcher">
+        <div class="statusbar">
+          <div class="sb-time">16:15</div>
+          <div class="sb-right"><span class="sb-net">5G</span><span class="sb-batt"><i></i></span></div>
+        </div>
+        <nav class="rail" id="rail">
+          <div class="rail-ind" id="rail-ind"></div>
+          <div class="rail-item active" id="nav-home"><i class="ic"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg></i><span>启动</span></div>
+          <div class="rail-item" id="nav-dl"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg></i><span>下载</span></div>
+          <div class="rail-item" id="nav-settings"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v2.6M12 19.4V22M2 12h2.6M19.4 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg></i><span>设置</span></div>
+          <div class="rail-item" id="nav-per"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="3"/><path d="M12 3.6v-1M12 21.4v-1M3.6 12h-1M21.4 12h-1"/></svg></i><span>个性化</span></div>
+          <div class="rail-item" id="nav-more"><i class="ic"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></i><span>更多</span></div>
+          <div class="rail-ver">v0.1.0-alpha</div>
+        </nav>
+
+        <div class="pages" id="pages">
+          <!-- 首页 -->
+          <div class="page page-home" id="page-home">
+            <div class="home-head">
+              <h1>启动</h1>
+              <div class="home-sub">1.20.1 · Fabric fabric-loader-0.20.1-1.20.1</div>
+            </div>
+            <div class="home-body">
+              <div class="home-left">
+                <div class="hero" id="hero">
+                  <div class="hero-wm">1.20.1</div>
+                  <div class="hero-cube" id="hero-cube">
+                    <div class="f-top"></div><div class="f-left"></div><div class="f-right"></div>
+                  </div>
+                  <div class="hero-info">
+                    <div class="hero-ver">1.20.1</div>
+                    <div class="hero-meta">1.20.1 · Fabric fabric-loader-0.20.1-1.20.1</div>
+                  </div>
+                  <div class="hero-bar"><span class="tag">Fabric</span><span class="mem">内存 3072 MB</span><i class="gear"></i></div>
+                </div>
+                <div class="btn-start" id="btn-start">
+                  <svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>
+                  <span id="btn-start-label">启动游戏</span>
+                </div>
+                <div class="chips">
+                  <span class="chip">2 模组</span><span class="chip">+ 加光影</span><span class="chip">轮盘 ✓</span>
+                </div>
+              </div>
+              <div class="home-right">
+                <div class="sec-head"><span>版本</span><a>管理</a></div>
+                <div class="ver-grid">
+                  <div class="ver-card sel" id="ver-fabric"><div class="vc-ic"><i></i><i></i><i></i></div><b>Fabric</b><span>1.20.1</span><em>当前</em></div>
+                  <div class="ver-card" id="ver-vanilla"><div class="vc-ic"><i></i><i></i><i></i></div><b>原版</b><span>1.20.1</span><em></em></div>
+                  <div class="ver-card" id="ver-forge"><div class="vc-ic"><i></i><i></i><i></i></div><b>Forge</b><span>1.20.1</span><em></em></div>
+                  <div class="ver-card" id="ver-pre"><div class="vc-ic"><i></i><i></i><i></i></div><b>Fabric</b><span>26.4-pre-2</span><em></em></div>
+                  <div class="ver-add" id="ver-add">＋</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 下载页 -->
+          <div class="page page-dl" id="page-dl">
+            <div class="dl-head">
+              <h1>下载</h1>
+              <div class="dl-target">1.20.1 · Fabric <i>▾</i></div>
+            </div>
+            <div class="tabs">
+              <span class="tab" id="tab-version">版本</span>
+              <span class="tab active" id="tab-mod">模组</span>
+              <span class="tab" id="tab-shader">光影</span>
+              <span class="tab" id="tab-res">材质</span>
+              <span class="tab" id="tab-map">地图</span>
+            </div>
+            <div class="dl-meta">目标 1.20.1 · Fabric（按 Fabric 过滤）· 共 20 条 · 已装 2<span class="pill">只看已装</span></div>
+            <div class="dl-list" id="dl-list">
+              <div class="mod" id="mod-api">
+                <div class="mod-ic" style="--c1:#a9d99f;--c2:#4e8f4a">A</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Fabric API</b><span class="badge done">已装</span></div>
+                  <div class="mod-a">by modmuss50</div>
+                  <div class="mod-d">Fabric 模组的核心钩子与接口层，绝大多数模组的依赖。</div>
+                  <div class="mod-m">↓ 3.2 亿 · 今天 · 前置库</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-sodium">
+                <div class="mod-ic" style="--c1:#c6e7b8;--c2:#5f9a52">S</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Sodium</b><span class="badge done">已装</span></div>
+                  <div class="mod-a">by jellysquid3</div>
+                  <div class="mod-d">现代化渲染引擎，显著提升帧率并修复大量图形问题。</div>
+                  <div class="mod-m">↓ 2.6 亿 · 3 天前 · 前置库</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-lithium">
+                <div class="mod-ic" style="--c1:#bfe0e6;--c2:#4a8794">L</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Lithium</b><span class="badge">安装</span></div>
+                  <div class="mod-a">by jellysquid3</div>
+                  <div class="mod-d">无侵入的通用优化模组，降低服务端计算开销。</div>
+                  <div class="mod-m">↓ 1.9 亿 · 5 天前 · 优化</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-iris">
+                <div class="mod-ic" style="--c1:#d7c5f0;--c2:#7a5fb0">I</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Iris Shaders</b><span class="badge">安装</span></div>
+                  <div class="mod-a">by IrisShaders</div>
+                  <div class="mod-d">为 Sodium 增加光影支持，兼容 OptiFine 光影包。</div>
+                  <div class="mod-m">↓ 1.2 亿 · 2 天前 · 光影</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-xaero">
+                <div class="mod-ic" style="--c1:#f0d7b0;--c2:#a57c3e">X</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Xaero's Minimap</b><span class="badge">安装</span></div>
+                  <div class="mod-a">by xaero96</div>
+                  <div class="mod-d">全屏大地图与小地图，记录路径点与已探索区域。</div>
+                  <div class="mod-m">↓ 1.5 亿 · 1 周前 · 地图</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-menu">
+                <div class="mod-ic" style="--c1:#f0c7c7;--c2:#a05b5b">M</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Mod Menu</b><span class="badge">安装</span></div>
+                  <div class="mod-a">by Prospector</div>
+                  <div class="mod-d">在游戏内提供模组列表与管理界面的轻量入口。</div>
+                  <div class="mod-m">↓ 1.1 亿 · 4 天前 · 工具</div>
+                </div>
+              </div>
+              <div class="mod" id="mod-continuity">
+                <div class="mod-ic" style="--c1:#c7e0f0;--c2:#4f7ba0">C</div>
+                <div class="mod-main">
+                  <div class="mod-t"><b>Continuity</b><span class="badge">安装</span></div>
+                  <div class="mod-a">by PepperCode1</div>
+                  <div class="mod-d">为方块与玻璃增加连接纹理，还原光影质感。</div>
+                  <div class="mod-m">↓ 8 千万 · 6 天前 · 材质</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 详情页 -->
+          <div class="page page-detail" id="page-detail">
+            <div class="dt-back" id="dt-back">‹ 返回</div>
+            <div class="dt-head">
+              <div class="dt-icon" style="--c1:#d7c5f0;--c2:#7a5fb0">I</div>
+              <div class="dt-title"><h2>Iris Shaders</h2><p>by IrisShaders · 光影 · 1.20.1</p></div>
+            </div>
+            <div class="dt-stats">
+              <div class="dt-stat"><b>1.2 亿</b><span>下载</span></div>
+              <div class="dt-stat"><b>2 天</b><span>更新</span></div>
+              <div class="dt-stat"><b>4.8</b><span>评分</span></div>
+              <div class="dt-stat"><b>12.4 MB</b><span>大小</span></div>
+            </div>
+            <div class="dt-shots"><div class="dt-shot s1"></div><div class="dt-shot s2"></div><div class="dt-shot s3"></div></div>
+            <div class="dt-desc">为 Sodium 增加完整的光影管线支持，兼容 OptiFine 光影包，在直通层上原生运行，不经过任何翻译层。</div>
+            <div class="dt-install" id="btn-install"><div class="dt-fill" id="dt-fill"></div><span id="btn-install-label">安装</span></div>
+          </div>
+
+          <!-- 个性化页 -->
+          <div class="page page-per" id="page-per">
+            <div class="per-head"><h1>个性化</h1><div class="per-sub">强调色、主题与动效</div></div>
+            <div class="per-body">
+              <div class="per-card" id="per-color">
+                <div class="per-label">强调色</div>
+                <div class="swatches">
+                  <i class="sw active" data-c="green" style="--c:#1fbf94"></i>
+                  <i class="sw" id="sw-blue" data-c="blue" style="--c:#3b82f6"></i>
+                  <i class="sw" data-c="violet" style="--c:#8b5cf6"></i>
+                  <i class="sw" data-c="amber" style="--c:#f59e0b"></i>
+                  <i class="sw" data-c="rose" style="--c:#f43f5e"></i>
+                </div>
+                <div class="per-hint" id="per-hint">强调色会应用到按钮、标签与选中态</div>
+              </div>
+              <div class="per-preview" id="per-preview">
+                <div class="pp-hero"><div class="pp-cube"></div><b>1.20.1</b></div>
+                <div class="pp-btn"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 加载 -->
+      <div class="layer load" id="load">
+        <div class="load-box">
+          <div class="load-logo">M</div>
+          <div class="load-title">正在启动 Minecraft</div>
+          <div class="load-bar"><div id="load-fill"></div></div>
+          <div class="load-log" id="load-log"></div>
+        </div>
+      </div>
+
+      <!-- 游戏 -->
+      <div class="layer game" id="game">
+        <div class="world" id="world">
+          <div class="sky"></div>
+          <div class="sun" id="sun"></div>
+          <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
+          <div class="hills far"></div>
+          <div class="hills near"></div>
+          <div class="ground"></div>
+          <div class="tree t1"><div class="trunk"></div><div class="leaf"></div></div>
+          <div class="tree t2"><div class="trunk"></div><div class="leaf"></div></div>
+          <div class="tree t3"><div class="trunk"></div><div class="leaf"></div></div>
+          <div class="tree t4"><div class="trunk"></div><div class="leaf"></div></div>
+          <div class="grass g1"></div><div class="grass g2"></div>
+        </div>
+        <div class="hand"></div>
+        <div class="hud">
+          <div class="hearts"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="half"></i></div>
+          <div class="hotbar"><div class="slot sel"><i class="blk"></i></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div><div class="slot"></div></div>
+          <div class="stick" id="stick"><span id="stick-knob"></span></div>
+          <div class="jump" id="jump">⤒</div>
+        </div>
+        <div class="game-tip" id="game-tip">60 FPS · Sodium 0.5.7 · 58 个模组</div>
+        <div class="game-exit" id="game-exit">退出</div>
+      </div>
+
+    </div>
+    <div class="device-glare"></div>
+  </div>
+
+  <!-- 收尾 -->
+  <div class="outro" id="outro">
+    <div class="o-logo" id="o-logo">M</div>
+    <div class="o-name" id="o-name">Mineport</div>
+    <div class="o-tag" id="o-tag">安卓上的 Java 版 · 自研直通层</div>
+    <div class="o-note" id="o-note">开发中版本，不代表最终品质</div>
+  </div>
+
+  <div class="cursor" id="cursor"></div>
+  <div class="ripple" id="ripple"></div>
+  <div class="flash" id="flash"></div>
+
+</section>
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="scenes.js"></script>
+</body>
+</html>

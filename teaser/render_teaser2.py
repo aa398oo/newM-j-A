@@ -406,13 +406,8 @@ def scene_outro(lt, dur):
         text(d, (W / 2, 700), "Mineport · Android", font(FONT_CN, 24), (150, 170, 166, int(200 * b)), "mt")
     c = ease_out_cubic((lt - 0.8) / 0.7)
     if c > 0:
-        w2, h2 = 430, 56
-        img = rounded_panel(img, [W / 2 - w2 / 2, 760, W / 2 + w2 / 2, 760 + h2], 28,
-                            outline=(60, 180, 150, int(140 * c)), width=1)
         d = ImageDraw.Draw(img)
-        text(d, (W / 2, 776), "github.com/aa398oo/newM-j-A", font(FONT_ENB, 24),
-             (222, 240, 235, int(240 * c)), "mt")
-        text(d, (W / 2, 856), "开发中画面，不代表最终品质", font(FONT_CN, 20),
+        text(d, (W / 2, 800), "开发中画面，不代表最终品质", font(FONT_CN, 20),
              (110, 130, 126, int(190 * c)), "mt")
     return img
 

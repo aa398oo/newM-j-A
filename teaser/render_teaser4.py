@@ -794,14 +794,8 @@ def build_frame(idx):
         text(d, (W / 2, H / 2 + 90), "COMING SOON", font(74, True, en=True), (255, 255, 255, int(255 * t3)), anchor="mm", spacing=14)
         t4 = clamp((lt - 0.95) / 0.55)
         text(d, (W / 2, H / 2 + 168), "简洁 · 流畅 · 兼容 · 个性", font(23), (140, 200, 175, int(230 * t4)), anchor="mm", spacing=6)
-        t5 = clamp((lt - 1.25) / 0.5)
-        pw = 556
-        rr(d, [W / 2 - pw / 2, H / 2 + 218, W / 2 + pw / 2, H / 2 + 276], 29,
-           outline=(34, 211, 166, int(120 * t5)), width=2)
-        text(d, (W / 2, H / 2 + 247), "github.com/aa398oo/newM-j-A", font(25, en=True),
-             (120, 220, 190, int(255 * t5)), anchor="mm")
-        t6 = clamp((lt - 1.65) / 0.55)
-        text(d, (W / 2, H / 2 + 326), "界面由代码绘制，开发中版本", font(19), (110, 126, 120, int(210 * t6)), anchor="mm")
+        t6 = clamp((lt - 1.25) / 0.55)
+        text(d, (W / 2, H / 2 + 247), "界面由代码绘制，开发中版本", font(19), (110, 126, 120, int(210 * t6)), anchor="mm")
 
     img = add_vignette(img)
     img = add_grain(img, idx)

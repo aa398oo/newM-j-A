@@ -197,4 +197,4 @@ body { font-family: 'MineSans', sans-serif; color: var(--ink); -webkit-font-smoo
 .f-name { font-size: 92px; font-weight: 700; letter-spacing: -0.005em; color: #fff; }
 .f-tag { margin-top: 22px; font-size: 26px; letter-spacing: 0.1em; color: var(--muted); }
 .f-link { margin-top: 54px; font-family: 'MineMono'; font-size: 15px; letter-spacing: 0.14em; color: rgba(245, 247, 247, 0.5); }
-.f-note { margin-top: 14px; font-family: 'MineMono'; font-size: 12px; letter-spacing: 0.14em; color: rgba(245, 247, 247, 0.36); }
+.f-note { margin-top: 56px; font-family: 'MineMono'; font-size: 12px; letter-spacing: 0.14em; color: rgba(245, 247, 247, 0.36); }

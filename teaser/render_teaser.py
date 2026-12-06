@@ -325,13 +325,8 @@ def scene_f(t: float, lt: float, dur: float) -> Image.Image:
     a2 = ease_out((lt - 0.7) / 0.7)
     d.text((W / 2, 600), "Mineport · Android", font=font(F_CN, 28), fill=MUTED + (int(255 * a2),), anchor="mm")
 
-    a3 = ease_out((lt - 1.05) / 0.7)
-    d.rounded_rectangle([W / 2 - 300, 690, W / 2 + 300, 762], radius=36, outline=(46, 92, 80, int(255 * a3)), width=2)
-    d.text((W / 2, 726), "github.com/aa398oo/newM-j-A", font=font(F_EN, 27),
-           fill=GREEN + (int(255 * a3),), anchor="mm")
-
-    a4 = ease_out((lt - 1.45) / 0.7)
-    d.text((W / 2, 850), "开发中画面，不代表最终品质", font=font(F_CN, 22), fill=DIM + (int(255 * a4),), anchor="mm")
+    a4 = ease_out((lt - 1.05) / 0.7)
+    d.text((W / 2, 726), "开发中画面，不代表最终品质", font=font(F_CN, 22), fill=DIM + (int(255 * a4),), anchor="mm")
     return fade(img.convert("RGB"), lt, dur, edge=0.5)
 
 

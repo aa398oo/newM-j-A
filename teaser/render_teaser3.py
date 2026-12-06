@@ -395,9 +395,7 @@ def scene_outro(lt, dur):
              (GREEN[0], GREEN[1], GREEN[2], int(220 * b)), "mt", 5)
         text(d, (W / 2, H / 2 + 206), "Mineport · Android", font(FONT_EN, 20),
              (140, 158, 155, int(210 * b)), "mt")
-        text(d, (W / 2, H / 2 + 268), "github.com/aa398oo/newM-j-A", font(FONT_EN, 20),
-             (108, 126, 123, int(200 * b)), "mt")
-        text(d, (W / 2, H / 2 + 330), "界面来自开发中版本，不代表最终品质", font(FONT_CN, 17),
+        text(d, (W / 2, H / 2 + 268), "界面来自开发中版本，不代表最终品质", font(FONT_CN, 17),
              (96, 112, 109, int(180 * b)), "mt", 2)
     return fade(img, lt, dur, 0.4, 1.2)
 

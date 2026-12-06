@@ -68,3 +68,14 @@ teaser/passthrough/renders/
 teaser/passthrough/stills_v1/
 teaser/passthrough/node_modules/
 teaser/audio5.wav
+teaser/audio6.wav
+# 启动器交互演示（HyperFrames）：字体/中间件/渲染产物不入库
+teaser/launcher-walkthrough/assets/fonts/
+teaser/launcher-walkthrough/.hyperframes/
+teaser/launcher-walkthrough/renders/
+teaser/launcher-walkthrough/render-walkthrough.log
+
+teaser/__pycache__/
+teaser/rerender-all.log
+teaser/passthrough/render-passthrough-v2.log
+teaser/rerender_all.ps1
