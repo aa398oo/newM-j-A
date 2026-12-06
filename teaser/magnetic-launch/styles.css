@@ -1,0 +1,135 @@
+@font-face { font-family:'Segoe UI'; src:local('Segoe UI'); font-weight:300; font-display:block; }
+@font-face { font-family:'PingFang SC'; src:local('PingFang SC'); font-weight:300; font-display:block; }
+@font-face { font-family:'Microsoft YaHei UI'; src:local('Microsoft YaHei UI'); font-weight:300; font-display:block; }
+@font-face { font-family:'Microsoft YaHei'; src:local('Microsoft YaHei'); font-weight:300; font-display:block; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:100%; height:100%; overflow:hidden; background:#020409; }
+#stage { position:relative; width:1920px; height:1080px; overflow:hidden; font-family:"Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif; }
+
+/* ---------- 深空背景 / 噪点 / 暗角 ---------- */
+.bg { position:absolute; inset:0; background:
+  radial-gradient(1200px 700px at 50% 8%, rgba(24,44,46,0.55), rgba(4,8,12,0) 70%),
+  radial-gradient(1600px 900px at 50% 118%, rgba(40,90,84,0.16), rgba(2,4,9,0) 65%),
+  linear-gradient(180deg, #03060b 0%, #04090d 55%, #050b0f 100%); }
+.noise { position:absolute; inset:-60px; opacity:0.05; z-index:3;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation:noise-jit 0.55s steps(1) infinite; }
+@keyframes noise-jit {
+  0%   { transform:translate(0,0); }
+  12.5%{ transform:translate(-18px,9px); }
+  25%  { transform:translate(12px,-15px); }
+  37.5%{ transform:translate(-8px,-12px); }
+  50%  { transform:translate(16px,11px); }
+  62.5%{ transform:translate(-15px,-6px); }
+  75%  { transform:translate(9px,15px); }
+  87.5%{ transform:translate(-12px,7px); }
+  100% { transform:translate(5px,-10px); } }
+.vignette { position:absolute; inset:0; z-index:4; pointer-events:none;
+  background:radial-gradient(1100px 700px at 50% 46%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%); }
+
+/* ---------- 镜头层 ---------- */
+.camera { position:absolute; inset:0; z-index:5; }
+.ui, .pages { position:absolute; inset:0; }
+
+/* ---------- 磁贴通用 ---------- */
+.tile { position:absolute; left:var(--x); top:var(--y); width:170px; height:118px; border-radius:20px;
+  background:rgba(30,38,45,0.74);
+  border:1px solid rgba(118,222,202,0.34);
+  box-shadow:inset 0 0 26px rgba(95,210,192,0.12), 0 12px 34px rgba(0,0,0,0.5);
+  overflow:hidden; }
+.tile .ind { position:absolute; left:0; top:26px; width:4px; height:66px; border-radius:3px;
+  background:rgba(120,235,215,0.9); opacity:0; box-shadow:0 0 14px rgba(110,225,205,0.8); }
+.tile.nav.active { border-color:rgba(130,235,215,0.55); box-shadow:inset 0 0 26px rgba(100,215,196,0.14), 0 0 34px rgba(80,190,175,0.22), 0 12px 34px rgba(0,0,0,0.5); }
+.tile.nav.active .ind { opacity:1; }
+
+/* nav 磁贴 */
+.nav .ic { position:absolute; left:14px; top:16px; width:22px; height:22px; }
+.ic-play { border-style:solid; border-width:7px 0 7px 12px; border-color:transparent transparent transparent rgba(140,225,208,0.85); }
+.ic-dl::before { content:''; position:absolute; left:7px; top:0; width:8px; height:13px; border:2px solid rgba(140,225,208,0.85); border-top:none; border-radius:0 0 3px 3px; }
+.ic-dl::after { content:''; position:absolute; left:3px; top:9px; width:16px; height:2px; background:rgba(140,225,208,0.85); }
+.ic-gear { border:2px solid rgba(140,225,208,0.85); border-radius:50%; }
+.ic-gear::after { content:''; position:absolute; inset:7px; border-radius:50%; border:2px solid rgba(140,225,208,0.85); background:rgba(140,225,208,0.5); }
+.ic-dots::before, .ic-dots::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; background:rgba(140,225,208,0.85); }
+.ic-dots::before { left:1px; top:7px; } .ic-dots::after { left:13px; top:7px; }
+.ic-dots { background:rgba(140,225,208,0.85); width:8px; height:8px; border-radius:50%; left:7px; top:7px; }
+.ic-more::before, .ic-more::after { content:''; position:absolute; width:5px; height:5px; border-radius:50%; background:rgba(140,225,208,0.85); }
+.ic-more::before { left:0; top:9px; } .ic-more::after { left:17px; top:9px; }
+.ic-more { background:rgba(140,225,208,0.85); width:5px; height:5px; border-radius:50%; left:8px; top:9px; }
+.nav .lb { position:absolute; left:14px; bottom:14px; font-size:13px; font-weight:300; letter-spacing:0.12em; color:rgba(196,232,226,0.78); }
+
+/* 标题磁贴 */
+.h-title { position:absolute; left:16px; top:18px; font-size:24px; font-weight:300; letter-spacing:0.06em; color:rgba(224,244,240,0.92); }
+.h-sub { position:absolute; left:16px; bottom:18px; height:7px; width:96px; border-radius:4px; background:rgba(110,200,185,0.35); }
+
+/* hero 磁贴 */
+.h-brand { position:absolute; left:16px; top:16px; font-size:15px; font-weight:300; letter-spacing:0.05em; color:rgba(214,238,233,0.85); }
+.h-m { display:inline-block; width:24px; height:24px; line-height:24px; text-align:center; border-radius:7px; margin-right:8px;
+  background:linear-gradient(150deg, rgba(60,205,175,0.9), rgba(24,140,105,0.9)); color:#04110d; font-weight:600; font-size:14px; }
+.h-ver { position:absolute; left:16px; bottom:16px; font-size:12px; font-weight:300; letter-spacing:0.14em; color:rgba(150,205,196,0.75); }
+.cube { position:absolute; left:52px; top:26px; width:70px; height:70px; }
+.cube .f { position:absolute; }
+.c-top { left:20px; top:0; width:30px; height:30px; transform:rotate(45deg); background:rgba(126,222,202,0.8); box-shadow:0 0 18px rgba(110,215,195,0.5); }
+.c-left { left:12px; top:17px; width:22px; height:40px; transform:skewY(28deg); background:rgba(60,148,138,0.85); }
+.c-right { left:34px; top:17px; width:22px; height:40px; transform:skewY(-28deg); background:rgba(84,178,160,0.85); }
+.h-tag { position:absolute; left:16px; top:16px; padding:3px 10px; border-radius:10px; font-size:11px; font-weight:300; letter-spacing:0.08em;
+  color:rgba(140,230,212,0.9); border:1px solid rgba(110,215,196,0.4); background:rgba(80,190,172,0.10); }
+.h-mem { position:absolute; left:16px; right:16px; bottom:34px; height:6px; border-radius:3px; background:rgba(120,190,180,0.16); }
+.mem-fill { width:62%; height:100%; border-radius:3px; background:linear-gradient(90deg, rgba(96,210,190,0.75), rgba(140,235,216,0.9)); box-shadow:0 0 12px rgba(110,215,195,0.6); }
+.h-memlb { position:absolute; left:16px; bottom:14px; font-size:11px; font-weight:300; letter-spacing:0.1em; color:rgba(150,205,196,0.72); }
+
+/* 按钮磁贴 */
+.btn { background:rgba(30,58,52,0.6); border-color:rgba(120,225,205,0.32);
+  box-shadow:inset 0 0 26px rgba(95,210,190,0.12), 0 0 30px rgba(70,180,162,0.18), 0 12px 34px rgba(0,0,0,0.5); }
+.b-ic { position:absolute; right:26px; top:38px; font-size:26px; color:rgba(150,240,222,0.95); }
+.b-lb { position:absolute; left:24px; top:44px; font-size:19px; font-weight:300; letter-spacing:0.18em; color:rgba(224,248,242,0.95); }
+
+/* chip 磁贴 */
+.pill { position:absolute; left:22px; top:44px; padding:5px 16px; border-radius:16px; font-size:13px; font-weight:300; letter-spacing:0.06em;
+  color:rgba(180,226,218,0.85); border:1px solid rgba(105,205,188,0.28); background:rgba(60,140,128,0.12); }
+
+/* 列表磁贴 */
+.r-line { position:relative; margin:18px 16px 0; height:8px; }
+.r-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:rgba(125,225,206,0.85); box-shadow:0 0 10px rgba(110,215,195,0.5); margin-right:10px; }
+.r-dot.dim { background:rgba(110,160,152,0.5); box-shadow:none; }
+.r-bar { display:inline-block; height:8px; border-radius:4px; background:rgba(120,190,180,0.30); vertical-align:top; margin-top:0; }
+.r-pill { display:inline-block; margin-left:10px; padding:1px 8px; border-radius:8px; font-size:10px; color:rgba(150,235,216,0.9); border:1px solid rgba(110,215,196,0.4); }
+
+/* 版本磁贴 */
+.v-cube { position:absolute; left:14px; top:20px; width:34px; height:34px; border-radius:8px; transform:rotate(6deg);
+  background:linear-gradient(140deg, rgba(110,210,190,0.8), rgba(40,110,95,0.85)); box-shadow:0 0 16px rgba(100,205,185,0.4); }
+.v-cube.dim { background:rgba(70,110,104,0.55); box-shadow:none; }
+.v-name { position:absolute; left:60px; top:26px; font-size:15px; font-weight:300; letter-spacing:0.04em; color:rgba(210,238,232,0.85); }
+.v-tag { position:absolute; right:12px; top:24px; padding:2px 8px; border-radius:8px; font-size:10px; color:rgba(150,240,220,0.95);
+  background:rgba(70,190,170,0.2); border:1px solid rgba(120,225,205,0.45); }
+.ver.cur { border-color:rgba(125,232,212,0.5); box-shadow:inset 0 0 24px rgba(100,215,195,0.12), 0 0 28px rgba(80,195,178,0.2), 0 12px 34px rgba(0,0,0,0.5); }
+.p-sym { position:absolute; left:64px; top:30px; font-size:44px; font-weight:200; color:rgba(130,205,195,0.7); }
+
+/* 页面磁贴 */
+.pg { border-style:dashed; border-color:rgba(105,205,190,0.22); }
+.search { position:absolute; left:14px; right:14px; top:42px; height:34px; border-radius:17px; border:1px solid rgba(110,210,192,0.3); background:rgba(40,80,74,0.25); }
+.s-dot { position:absolute; left:12px; top:11px; width:12px; height:12px; border-radius:50%; border:2px solid rgba(140,225,208,0.8); }
+.s-bar { position:absolute; left:34px; top:15px; width:80px; height:5px; border-radius:3px; background:rgba(120,190,180,0.3); }
+.sw-row { position:absolute; left:14px; top:16px; display:flex; gap:12px; }
+.sw { width:16px; height:16px; border-radius:50%; background:var(--sc); opacity:0.55; }
+.sw.on { opacity:1; box-shadow:0 0 0 3px rgba(120,235,215,0.18), 0 0 16px var(--sc); }
+.pg-title { position:absolute; left:16px; top:16px; font-size:14px; font-weight:300; letter-spacing:0.12em; color:rgba(205,235,228,0.85); }
+.set-row { position:absolute; left:16px; top:16px; right:16px; }
+.set-ic { display:inline-block; width:14px; height:14px; border-radius:4px; border:1.5px solid rgba(140,225,208,0.8); margin-right:12px; vertical-align:-2px; }
+.set-ic.dim { border-color:rgba(110,160,152,0.5); }
+.r-bar.dim { background:rgba(100,130,124,0.25); }
+
+/* 发光圆点 + 涟漪 */
+.dot { position:absolute; left:0; top:0; width:10px; height:10px; border-radius:50%;
+  background:rgba(190,255,242,0.95); box-shadow:0 0 12px rgba(120,235,215,0.9), 0 0 30px rgba(90,205,185,0.5); z-index:20; }
+.ring { position:absolute; left:0; top:0; width:120px; height:120px; margin:-55px 0 0 -55px; border-radius:50%;
+  border:2px solid rgba(140,235,216,0.85); opacity:0; z-index:19; }
+
+/* ---------- 收尾 ---------- */
+.outro { position:absolute; inset:0; z-index:30; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.o-logo { width:128px; height:128px; border-radius:32px; display:flex; align-items:center; justify-content:center;
+  font-size:58px; font-weight:500; color:rgba(200,250,240,0.98);
+  border:2px solid rgba(150,238,220,0.8);
+  background:linear-gradient(150deg, rgba(48,112,100,0.58), rgba(16,34,40,0.74));
+  box-shadow:0 0 60px rgba(105,225,200,0.5), 0 0 22px rgba(130,238,218,0.32), inset 0 0 34px rgba(110,225,202,0.22); }
+.o-t1 { margin-top:44px; font-size:21px; font-weight:300; letter-spacing:0.5em; padding-left:0.5em; color:rgba(206,240,233,0.92); }
+.o-t2 { margin-top:20px; font-size:14px; font-weight:300; letter-spacing:0.34em; padding-left:0.34em; color:rgba(140,186,180,0.62); }

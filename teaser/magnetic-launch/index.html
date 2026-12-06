@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Mineport · 14s 产品片</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="stage" data-composition-id="main" data-start="0" data-duration="14" data-width="1920" data-height="1080">
+
+  <!-- 深空背景 + 噪点 + 暗角 -->
+  <div class="bg"></div>
+  <div class="noise"></div>
+  <div class="vignette"></div>
+
+  <!-- 镜头层：向下俯移 -->
+  <div class="camera" id="camera">
+
+    <!-- 启动器主界面：磁贴拼合体 -->
+    <div class="ui" id="ui">
+
+      <div class="tile nav" id="r0" style="--x:380px;--y:170px">
+        <span class="ic ic-play"></span><span class="lb">启动</span>
+        <span class="ind"></span>
+      </div>
+      <div class="tile nav" id="r1" style="--x:380px;--y:300px">
+        <span class="ic ic-dl"></span><span class="lb">下载</span>
+        <span class="ind"></span>
+      </div>
+      <div class="tile nav" id="r2" style="--x:380px;--y:430px">
+        <span class="ic ic-gear"></span><span class="lb">设置</span>
+        <span class="ind"></span>
+      </div>
+      <div class="tile nav" id="r3" style="--x:380px;--y:560px">
+        <span class="ic ic-dots"></span><span class="lb">个性化</span>
+        <span class="ind"></span>
+      </div>
+      <div class="tile nav" id="r4" style="--x:380px;--y:690px">
+        <span class="ic ic-more"></span><span class="lb">更多</span>
+        <span class="ind"></span>
+      </div>
+
+      <div class="tile" id="t-title" style="--x:606px;--y:170px">
+        <div class="h-title">启动</div>
+        <div class="h-sub">1.20.1 · Fabric</div>
+      </div>
+
+      <div class="tile hero" id="h1" style="--x:788px;--y:170px">
+        <div class="h-brand"><span class="h-m">M</span>Mineport</div>
+        <div class="h-ver">1.20.1</div>
+      </div>
+      <div class="tile hero" id="h2" style="--x:970px;--y:170px">
+        <div class="cube">
+          <div class="f c-top"></div>
+          <div class="f c-left"></div>
+          <div class="f c-right"></div>
+        </div>
+      </div>
+      <div class="tile hero" id="h3" style="--x:1152px;--y:170px">
+        <div class="h-tag">Fabric</div>
+        <div class="h-mem"><div class="mem-fill"></div></div>
+        <div class="h-memlb">3072 MB</div>
+      </div>
+
+      <div class="tile btn" id="b1" style="--x:788px;--y:300px"><span class="b-ic">▶</span></div>
+      <div class="tile btn" id="b2" style="--x:970px;--y:300px"><span class="b-lb">启动游戏</span></div>
+
+      <div class="tile chip" id="c1" style="--x:788px;--y:430px"><span class="pill">2 模组</span></div>
+      <div class="tile chip" id="c2" style="--x:970px;--y:430px"><span class="pill">加光影</span></div>
+      <div class="tile chip" id="c3" style="--x:1152px;--y:430px"><span class="pill">轮盘 ✓</span></div>
+
+      <div class="tile row" id="l1" style="--x:788px;--y:560px">
+        <div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:96px"></span></div>
+        <div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:118px"></span></div>
+      </div>
+      <div class="tile row" id="l2" style="--x:970px;--y:560px">
+        <div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:88px"></span></div>
+        <div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:104px"></span></div>
+      </div>
+
+      <div class="tile ver cur" id="v1" style="--x:1334px;--y:170px">
+        <span class="v-cube"></span><span class="v-name">1.20.1</span><span class="v-tag">当前</span>
+      </div>
+      <div class="tile ver" id="v2" style="--x:1516px;--y:170px">
+        <span class="v-cube dim"></span><span class="v-name">原版</span>
+      </div>
+      <div class="tile ver" id="v3" style="--x:1334px;--y:300px">
+        <span class="v-cube dim"></span><span class="v-name">Forge</span>
+      </div>
+      <div class="tile ver" id="v4" style="--x:1516px;--y:300px">
+        <span class="v-cube dim"></span><span class="v-name">快照</span>
+      </div>
+      <div class="tile plus" id="plus" style="--x:1334px;--y:430px"><span class="p-sym">+</span></div>
+
+    </div>
+
+    <!-- 三张菜单页 -->
+    <div class="pages" id="pages">
+
+      <div class="tile pg pa" id="sa1" style="--x:788px;--y:300px"><div class="search"><span class="s-dot"></span><span class="s-bar"></span></div></div>
+      <div class="tile pg pa" id="sa2" style="--x:970px;--y:300px"><div class="search"><span class="s-dot dim"></span><span class="s-bar dim"></span></div></div>
+      <div class="tile pg pa" id="sa3" style="--x:788px;--y:430px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:120px"></span><span class="r-pill">已装</span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:86px"></span></div></div>
+      <div class="tile pg pa" id="sa4" style="--x:970px;--y:430px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:98px"></span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:124px"></span></div></div>
+      <div class="tile pg pa" id="sa5" style="--x:788px;--y:560px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:108px"></span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:92px"></span></div></div>
+      <div class="tile pg pa" id="sa6" style="--x:970px;--y:560px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:116px"></span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:80px"></span></div></div>
+      <div class="tile pg pa" id="sa7" style="--x:788px;--y:690px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:90px"></span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:112px"></span></div></div>
+      <div class="tile pg pa" id="sa8" style="--x:970px;--y:690px"><div class="r-line"><span class="r-dot"></span><span class="r-bar" style="width:104px"></span></div><div class="r-line"><span class="r-dot dim"></span><span class="r-bar" style="width:88px"></span></div></div>
+
+      <div class="tile pg pb" id="sb1" style="--x:788px;--y:300px"><div class="sw-row"><span class="sw on" style="--sc:#57d6bf"></span><span class="sw" style="--sc:#3b82f6"></span><span class="sw" style="--sc:#f59e0b"></span><span class="sw" style="--sc:#ef4444"></span></div><div class="r-line"><span class="r-bar" style="width:96px"></span></div></div>
+      <div class="tile pg pb" id="sb2" style="--x:970px;--y:300px"><div class="sw-row"><span class="sw" style="--sc:#57d6bf"></span><span class="sw on" style="--sc:#3b82f6"></span><span class="sw" style="--sc:#f59e0b"></span><span class="sw" style="--sc:#ef4444"></span></div><div class="r-line"><span class="r-bar" style="width:88px"></span></div></div>
+      <div class="tile pg pb" id="sb3" style="--x:1152px;--y:300px"><div class="sw-row"><span class="sw" style="--sc:#57d6bf"></span><span class="sw" style="--sc:#3b82f6"></span><span class="sw on" style="--sc:#f59e0b"></span><span class="sw" style="--sc:#ef4444"></span></div><div class="r-line"><span class="r-bar" style="width:104px"></span></div></div>
+      <div class="tile pg pb" id="sb4" style="--x:1334px;--y:300px"><div class="sw-row"><span class="sw" style="--sc:#57d6bf"></span><span class="sw" style="--sc:#3b82f6"></span><span class="sw" style="--sc:#f59e0b"></span><span class="sw on" style="--sc:#ef4444"></span></div><div class="r-line"><span class="r-bar" style="width:78px"></span></div></div>
+      <div class="tile pg pb" id="sb5" style="--x:788px;--y:430px"><div class="pg-title">主题色</div><div class="r-line"><span class="r-bar" style="width:130px"></span></div><div class="r-line"><span class="r-bar dim" style="width:100px"></span></div></div>
+
+      <div class="tile pg pc" id="sc1" style="--x:788px;--y:300px"><div class="set-row"><span class="set-ic"></span><span class="r-bar" style="width:112px"></span></div></div>
+      <div class="tile pg pc" id="sc2" style="--x:970px;--y:300px"><div class="set-row"><span class="set-ic dim"></span><span class="r-bar" style="width:92px"></span></div></div>
+      <div class="tile pg pc" id="sc3" style="--x:788px;--y:430px"><div class="pg-title">关于</div><div class="r-line"><span class="r-bar dim" style="width:118px"></span></div></div>
+      <div class="tile pg pc" id="sc4" style="--x:970px;--y:430px"><div class="pg-title">直通层</div><div class="r-line"><span class="r-bar" style="width:96px"></span></div></div>
+
+    </div>
+
+    <!-- 发光圆点 + 涟漪 -->
+    <div class="dot" id="dot"></div>
+    <div class="ring" id="ring"></div>
+
+  </div>
+
+  <!-- 收尾 -->
+  <div class="outro" id="outro">
+    <div class="o-logo" id="o-logo">M</div>
+    <div class="o-t1" id="o-t1">自研直通层</div>
+    <div class="o-t2" id="o-t2">游戏无比丝滑</div>
+  </div>
+
+</div>
+<script src="vendor/gsap.min.js"></script>
+<script src="scenes.js"></script>
+</body>
+</html>

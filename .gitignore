@@ -79,3 +79,6 @@ teaser/__pycache__/
 teaser/rerender-all.log
 teaser/passthrough/render-passthrough-v2.log
 teaser/rerender_all.ps1
+teaser/audio7.wav
+teaser/magnetic-launch/.hyperframes/
+teaser/magnetic-launch/renders/
